@@ -633,12 +633,13 @@ pub async fn sync(
         // Persist rotation even when the operation retried with it failed.
         save_db(&db).await?;
     }
-    let (protected_key, protected_private_key, protected_org_keys, entries) = result
+    let (protected_key, protected_private_key, protected_org_keys, entries, user_id) = result
         .context("failed to sync database from server")?;
     state.lock().await.set_master_password_reprompt(&entries);
     db.protected_key = Some(protected_key);
     db.protected_private_key = Some(protected_private_key);
     db.protected_org_keys = protected_org_keys;
+    db.user_id = Some(user_id);
     db.entries = entries;
     save_db(&db).await?;
 
