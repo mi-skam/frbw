@@ -1416,8 +1416,8 @@ pub fn get(
         decrypted.display_long(&desc, clipboard);
     } else if let Some(field) = field {
         decrypted.display_field(&desc, field, clipboard);
-    } else {
-        decrypted.display_short(&desc, clipboard);
+    } else if !decrypted.display_short(&desc, clipboard) {
+        anyhow::bail!("no value returned for '{desc}'");
     }
 
     Ok(())
@@ -1814,22 +1814,39 @@ pub fn edit(
         name
     );
 
-    let (entry, decrypted) =
+    let (mut entry, decrypted) =
         find_entry(&db, name, username, folder, ignore_case)
             .with_context(|| format!("couldn't find entry for '{desc}'"))?;
 
-    let (data, fields, notes, history) = match &decrypted.data {
+    anyhow::ensure!(
+        entry.notes.is_none() || decrypted.notes.is_some(),
+        "cannot edit: notes could not be decrypted"
+    );
+    let (data, notes, history) = match &decrypted.data {
         DecryptedData::Login { password, .. } => {
+            if let frbw::db::EntryData::Login {
+                password: Some(_), ..
+            } = &entry.data
+            {
+                anyhow::ensure!(
+                    password.is_some(),
+                    "cannot edit: password could not be decrypted"
+                );
+            }
             let mut contents =
                 format!("{}\n", password.as_deref().unwrap_or(""));
-            if let Some(notes) = decrypted.notes {
+            if let Some(notes) = &decrypted.notes {
                 write!(contents, "\n{notes}\n").unwrap();
             }
 
             let contents = frbw::edit::edit(&contents, HELP_PW)?;
 
-            let (password, notes) = parse_editor(&contents);
-            let password = password
+            let (new_password, notes) = parse_editor(&contents);
+            let password_changed = new_password != *password;
+            if !password_changed && notes == decrypted.notes {
+                return Ok(());
+            }
+            let password = new_password
                 .map(|password| {
                     crate::actions::encrypt(
                         &password,
@@ -1858,12 +1875,11 @@ pub fn edit(
                 unreachable!();
             };
 
-            if let Some(prev_password) = entry_password.clone() {
+            if let Some(prev_password) =
+                entry_password.clone().filter(|_| password_changed)
+            {
                 let new_history_entry = frbw::db::HistoryEntry {
-                    last_used_date: format!(
-                        "{}",
-                        jiff::Timestamp::now()
-                    ),
+                    last_used_date: jiff::Timestamp::now().to_string(),
                     password: prev_password,
                 };
                 history.insert(0, new_history_entry);
@@ -1875,12 +1891,12 @@ pub fn edit(
                 uris: entry_uris.clone(),
                 totp: entry_totp.clone(),
             };
-            (data, entry.fields, notes, history)
+            (data, notes, history)
         }
         DecryptedData::SecureNote => {
             let data = frbw::db::EntryData::SecureNote {};
 
-            let editor_content = decrypted.notes.map_or_else(
+            let editor_content = decrypted.notes.as_ref().map_or_else(
                 || "\n".to_string(),
                 |notes| format!("{notes}\n"),
             );
@@ -1888,6 +1904,9 @@ pub fn edit(
 
             // prepend blank line to be parsed as pw by `parse_editor`
             let (_, notes) = parse_editor(&format!("\n{contents}\n"));
+            if notes == decrypted.notes {
+                return Ok(());
+            }
 
             let notes = notes
                 .map(|notes| {
@@ -1899,7 +1918,7 @@ pub fn edit(
                 })
                 .transpose()?;
 
-            (data, entry.fields, notes, entry.history)
+            (data, notes, entry.history)
         }
         _ => {
             return Err(anyhow::anyhow!(
@@ -1908,20 +1927,11 @@ pub fn edit(
         }
     };
 
-    let (tokens, result) = frbw::actions::edit(
-        access_token,
-        refresh_token,
-        &user_id,
-        &entry.id,
-        entry.org_id.as_deref(),
-        &entry.name,
-        &data,
-        &fields,
-        notes.as_deref(),
-        entry.folder_id.as_deref(),
-        &history,
-        entry.key.as_deref(),
-    )?;
+    entry.data = data;
+    entry.notes = notes;
+    entry.history = history;
+    let (tokens, result) =
+        frbw::actions::edit(access_token, refresh_token, &user_id, &entry)?;
     if let Some(tokens) = tokens {
         db.access_token = Some(tokens.access_token);
         if let Some(refresh_token) = tokens.refresh_token {
@@ -2361,7 +2371,9 @@ fn decrypt_search_cipher(
     })
 }
 
-fn decrypt_cipher(entry: &frbw::db::Entry) -> anyhow::Result<DecryptedCipher> {
+fn decrypt_cipher(
+    entry: &frbw::db::Entry,
+) -> anyhow::Result<DecryptedCipher> {
     // folder name should always be decrypted with the local key because
     // folders are local to a specific user's vault, not the organization
     let folder = entry
@@ -3309,7 +3321,10 @@ mod test {
                 "one",
                 None,
                 None,
-                &[("https://one.com/", Some(frbw::api::UriMatchType::Domain))],
+                &[(
+                    "https://one.com/",
+                    Some(frbw::api::UriMatchType::Domain),
+                )],
             ),
             make_entry(
                 "two",
@@ -3518,7 +3533,10 @@ mod test {
                 "seven",
                 None,
                 None,
-                &[("192.168.0.128:8080", Some(frbw::api::UriMatchType::Host))],
+                &[(
+                    "192.168.0.128:8080",
+                    Some(frbw::api::UriMatchType::Host),
+                )],
             ),
         ];
 
@@ -4227,6 +4245,9 @@ mod test {
                 notes: None,
                 history: vec![],
                 key: None,
+                revision_date: None,
+                favorite: false,
+                login_extra: serde_json::Map::default(),
                 master_password_reprompt: frbw::api::CipherRepromptType::None,
             },
             DecryptedSearchCipher {

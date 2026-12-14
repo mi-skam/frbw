@@ -204,7 +204,8 @@ enum Opt {
             The editor to use is determined  by the value of the \
             $VISUAL or $EDITOR environment variables. The first line \
             will be saved as the password and the remainder will be saved \
-            as a note."
+            as a note. With redirected stdin, input replaces the entry \
+            without opening an editor. Empty input is rejected."
     )]
     Edit {
         #[command(flatten)]

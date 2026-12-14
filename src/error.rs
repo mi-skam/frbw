@@ -1,5 +1,8 @@
 #[derive(thiserror::Error, Debug)]
 pub enum Error {
+    #[error("refusing to save an empty entry from stdin")]
+    EmptyStdin,
+
     #[error("email address not set")]
     ConfigMissingEmail,
 
@@ -183,6 +186,9 @@ pub enum Error {
 
     #[error("api request returned error: {status}")]
     RequestFailed { status: u16 },
+
+    #[error("refresh token rejected; run `frbw purge` then `frbw login` to sign in again")]
+    RefreshTokenInvalid,
 
     #[error("api request unauthorized")]
     RequestUnauthorized,

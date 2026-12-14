@@ -122,7 +122,9 @@ pub fn encrypt(
 
     let res = sock.recv()?;
     match res {
-        frbw::protocol::Response::Encrypt { cipherstring } => Ok(cipherstring),
+        frbw::protocol::Response::Encrypt { cipherstring } => {
+            Ok(cipherstring)
+        }
         frbw::protocol::Response::Error { error } => {
             Err(anyhow::anyhow!("failed to encrypt: {error}"))
         }

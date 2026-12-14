@@ -6,7 +6,6 @@ use crate::prelude::*;
 
 use rand::distr::SampleString as _;
 use sha2::Digest as _;
-use tokio::io::AsyncReadExt as _;
 
 use crate::json::{
     DeserializeJsonWithPath as _, DeserializeJsonWithPathAsync as _,
@@ -435,6 +434,12 @@ struct SyncResCipher {
     fields: Option<Vec<CipherField>>,
     #[serde(rename = "DeletedDate", alias = "deletedDate")]
     deleted_date: Option<String>,
+    #[serde(rename = "ArchivedDate", alias = "archivedDate")]
+    archived_date: Option<String>,
+    #[serde(rename = "RevisionDate", alias = "revisionDate")]
+    revision_date: Option<String>,
+    #[serde(rename = "Favorite", alias = "favorite", default)]
+    favorite: bool,
     #[serde(rename = "Key", alias = "key")]
     key: Option<String>,
     #[serde(rename = "Reprompt", alias = "reprompt")]
@@ -446,7 +451,7 @@ impl SyncResCipher {
         &self,
         folders: &[SyncResFolder],
     ) -> Option<crate::db::Entry> {
-        if self.deleted_date.is_some() {
+        if self.deleted_date.is_some() || self.archived_date.is_some() {
             return None;
         }
         let history =
@@ -562,6 +567,13 @@ impl SyncResCipher {
             history,
             key: self.key.clone(),
             master_password_reprompt: self.reprompt,
+            favorite: self.favorite,
+            revision_date: self.revision_date.clone(),
+            login_extra: self
+                .login
+                .as_ref()
+                .map(|login| login.extra.clone())
+                .unwrap_or_default(),
         })
     }
 }
@@ -604,6 +616,9 @@ struct CipherLogin {
     totp: Option<String>,
     #[serde(rename = "Uris", alias = "uris")]
     uris: Option<Vec<CipherLoginUri>>,
+    // Preserve passkeys and other login fields that frbw does not edit.
+    #[serde(flatten)]
+    extra: serde_json::Map<String, serde_json::Value>,
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone)]
@@ -795,6 +810,10 @@ struct CiphersPutReq {
     secure_note: Option<CipherSecureNote>,
     #[serde(rename = "passwordHistory")]
     password_history: Vec<CiphersPutReqHistory>,
+    favorite: bool,
+    reprompt: CipherRepromptType,
+    #[serde(rename = "lastKnownRevisionDate")]
+    last_known_revision_date: Option<String>,
     key: Option<String>,
     #[serde(rename = "encryptedFor")]
     encrypted_for: String,
@@ -830,7 +849,7 @@ struct FoldersPostReq {
 // Used for the Bitwarden-Client-Name header. Accepted values:
 // https://github.com/bitwarden/server/blob/main/src/Core/Enums/BitwardenClient.cs
 const BITWARDEN_CLIENT: &str = "cli";
-const BITWARDEN_CLIENT_VERSION: &str = "2024.12.0";
+const BITWARDEN_CLIENT_VERSION: &str = "2026.11.0";
 
 // DeviceType.LinuxDesktop, as per Bitwarden API device types.
 const DEVICE_TYPE: u8 = 8;
@@ -859,7 +878,7 @@ impl Client {
         }
     }
 
-    async fn reqwest_client(&self) -> Result<reqwest::Client> {
+    fn headers() -> axum::http::HeaderMap {
         let mut default_headers = axum::http::HeaderMap::new();
         default_headers.insert(
             "Bitwarden-Client-Name",
@@ -876,40 +895,57 @@ impl Client {
             axum::http::HeaderValue::from_str(&DEVICE_TYPE.to_string())
                 .unwrap(),
         );
-        let user_agent = format!(
-            "{}/{}",
-            env!("CARGO_PKG_NAME"),
-            env!("CARGO_PKG_VERSION")
-        );
-        if let Some(client_cert_path) = self.client_cert_path.as_ref() {
-            let mut buf = Vec::new();
-            let mut f = tokio::fs::File::open(client_cert_path)
-                .await
-                .map_err(|e| Error::LoadClientCert {
-                    source: e,
-                    file: client_cert_path.clone(),
-                })?;
-            f.read_to_end(&mut buf).await.map_err(|e| {
+        default_headers
+    }
+
+    fn blocking_client(&self) -> Result<reqwest::blocking::Client> {
+        let mut builder = reqwest::blocking::Client::builder()
+            .user_agent(concat!(
+                env!("CARGO_PKG_NAME"),
+                "/",
+                env!("CARGO_PKG_VERSION")
+            ))
+            .default_headers(Self::headers());
+        if let Some(path) = &self.client_cert_path {
+            let buf = std::fs::read(path).map_err(|source| {
                 Error::LoadClientCert {
-                    source: e,
-                    file: client_cert_path.clone(),
+                    source,
+                    file: path.clone(),
                 }
             })?;
-            let pem = reqwest::Identity::from_pem(&buf)
-                .map_err(|e| Error::CreateReqwestClient { source: e })?;
-            Ok(reqwest::Client::builder()
-                .user_agent(user_agent)
-                .identity(pem)
-                .default_headers(default_headers)
-                .build()
-                .map_err(|e| Error::CreateReqwestClient { source: e })?)
-        } else {
-            Ok(reqwest::Client::builder()
-                .user_agent(user_agent)
-                .default_headers(default_headers)
-                .build()
-                .map_err(|e| Error::CreateReqwestClient { source: e })?)
+            builder =
+                builder.identity(reqwest::Identity::from_pem(&buf).map_err(
+                    |source| Error::CreateReqwestClient { source },
+                )?);
         }
+        builder
+            .build()
+            .map_err(|source| Error::CreateReqwestClient { source })
+    }
+
+    async fn reqwest_client(&self) -> Result<reqwest::Client> {
+        let mut builder = reqwest::Client::builder()
+            .user_agent(concat!(
+                env!("CARGO_PKG_NAME"),
+                "/",
+                env!("CARGO_PKG_VERSION")
+            ))
+            .default_headers(Self::headers());
+        if let Some(path) = &self.client_cert_path {
+            let buf = tokio::fs::read(path).await.map_err(|source| {
+                Error::LoadClientCert {
+                    source,
+                    file: path.clone(),
+                }
+            })?;
+            builder =
+                builder.identity(reqwest::Identity::from_pem(&buf).map_err(
+                    |source| Error::CreateReqwestClient { source },
+                )?);
+        }
+        builder
+            .build()
+            .map_err(|source| Error::CreateReqwestClient { source })
     }
 
     pub async fn prelogin(
@@ -1183,8 +1219,6 @@ impl Client {
         let res = client
             .get(self.api_url("/sync"))
             .header("Authorization", format!("Bearer {access_token}"))
-            // This is necessary for vaultwarden to include the ssh keys in the response
-            .header("Bitwarden-Client-Version", BITWARDEN_CLIENT_VERSION)
             .send()
             .await
             .map_err(|source| Error::Reqwest { source })?;
@@ -1264,6 +1298,7 @@ impl Client {
                     password: password.clone(),
                     totp: totp.clone(),
                     uris,
+                    extra: serde_json::Map::default(),
                 });
             }
             crate::db::EntryData::Card {
@@ -1327,7 +1362,7 @@ impl Client {
             }
             crate::db::EntryData::SshKey { .. } => unreachable!(),
         }
-        let client = reqwest::blocking::Client::new();
+        let client = self.blocking_client()?;
         let res = client
             .post(self.api_url("/ciphers"))
             .header("Authorization", format!("Bearer {access_token}"))
@@ -1349,16 +1384,9 @@ impl Client {
         &self,
         access_token: &str,
         user_id: &str,
-        id: &str,
-        org_id: Option<&str>,
-        name: &str,
-        data: &crate::db::EntryData,
-        fields: &[crate::db::Field],
-        notes: Option<&str>,
-        folder_uuid: Option<&str>,
-        history: &[crate::db::HistoryEntry],
-        key: Option<&str>,
+        entry: &crate::db::Entry,
     ) -> Result<()> {
+        let data = &entry.data;
         let mut req = CiphersPutReq {
             ty: match data {
                 crate::db::EntryData::Login { .. } => 1,
@@ -1367,15 +1395,16 @@ impl Client {
                 crate::db::EntryData::Identity { .. } => 4,
                 crate::db::EntryData::SshKey { .. } => unreachable!(),
             },
-            folder_id: folder_uuid.map(std::string::ToString::to_string),
-            organization_id: org_id.map(std::string::ToString::to_string),
-            name: name.to_string(),
-            notes: notes.map(std::string::ToString::to_string),
+            folder_id: entry.folder_id.clone(),
+            organization_id: entry.org_id.clone(),
+            name: entry.name.clone(),
+            notes: entry.notes.clone(),
             login: None,
             card: None,
             identity: None,
             secure_note: None,
-            fields: fields
+            fields: entry
+                .fields
                 .iter()
                 .map(|field| CipherField {
                     ty: field.ty,
@@ -1384,14 +1413,18 @@ impl Client {
                     linked_id: field.linked_id,
                 })
                 .collect(),
-            password_history: history
+            password_history: entry
+                .history
                 .iter()
                 .map(|entry| CiphersPutReqHistory {
                     last_used_date: entry.last_used_date.clone(),
                     password: entry.password.clone(),
                 })
                 .collect(),
-            key: key.map(std::string::ToString::to_string),
+            key: entry.key.clone(),
+            favorite: entry.favorite,
+            reprompt: entry.master_password_reprompt,
+            last_known_revision_date: entry.revision_date.clone(),
             encrypted_for: user_id.to_string(),
         };
         match data {
@@ -1418,6 +1451,7 @@ impl Client {
                     password: password.clone(),
                     totp: totp.clone(),
                     uris,
+                    extra: entry.login_extra.clone(),
                 });
             }
             crate::db::EntryData::Card {
@@ -1481,11 +1515,10 @@ impl Client {
             }
             crate::db::EntryData::SshKey { .. } => unreachable!(),
         }
-        let client = reqwest::blocking::Client::new();
+        let client = self.blocking_client()?;
         let res = client
-            .put(self.api_url(&format!("/ciphers/{id}")))
+            .put(self.api_url(&format!("/ciphers/{}", entry.id)))
             .header("Authorization", format!("Bearer {access_token}"))
-            .header("Bitwarden-Client-Version", BITWARDEN_CLIENT_VERSION)
             .json(&req)
             .send()
             .map_err(|source| Error::Reqwest { source })?;
@@ -1501,7 +1534,7 @@ impl Client {
     }
 
     pub fn remove(&self, access_token: &str, id: &str) -> Result<()> {
-        let client = reqwest::blocking::Client::new();
+        let client = self.blocking_client()?;
         let res = client
             .delete(self.api_url(&format!("/ciphers/{id}")))
             .header("Authorization", format!("Bearer {access_token}"))
@@ -1522,7 +1555,7 @@ impl Client {
         &self,
         access_token: &str,
     ) -> Result<Vec<(String, String)>> {
-        let client = reqwest::blocking::Client::new();
+        let client = self.blocking_client()?;
         let res = client
             .get(self.api_url("/folders"))
             .header("Authorization", format!("Bearer {access_token}"))
@@ -1554,7 +1587,7 @@ impl Client {
         let req = FoldersPostReq {
             name: name.to_string(),
         };
-        let client = reqwest::blocking::Client::new();
+        let client = self.blocking_client()?;
         let res = client
             .post(self.api_url("/folders"))
             .header("Authorization", format!("Bearer {access_token}"))
@@ -1584,12 +1617,19 @@ impl Client {
             client_id: "cli".to_string(),
             refresh_token: refresh_token.to_string(),
         };
-        let client = reqwest::blocking::Client::new();
+        let client = self.blocking_client()?;
         let res = client
             .post(self.identity_url("/connect/token"))
             .form(&connect_req)
             .send()
             .map_err(|source| Error::Reqwest { source })?;
+        if !res.status().is_success() {
+            let status = res.status().as_u16();
+            return Err(classify_refresh_error(
+                status,
+                res.json_with_path().ok().as_ref(),
+            ));
+        }
         let connect_res: ConnectRefreshTokenRes = res.json_with_path()?;
         Ok((connect_res.access_token, connect_res.refresh_token))
     }
@@ -1610,6 +1650,13 @@ impl Client {
             .send()
             .await
             .map_err(|source| Error::Reqwest { source })?;
+        if !res.status().is_success() {
+            let status = res.status().as_u16();
+            return Err(classify_refresh_error(
+                status,
+                res.json_with_path().await.ok().as_ref(),
+            ));
+        }
         let connect_res: ConnectRefreshTokenRes =
             res.json_with_path().await?;
         Ok((connect_res.access_token, connect_res.refresh_token))
@@ -1740,6 +1787,17 @@ fn sso_query_code(
     Ok(sso_code.clone())
 }
 
+fn classify_refresh_error(
+    status: u16,
+    error: Option<&ConnectErrorRes>,
+) -> Error {
+    match error.map(|e| e.error.as_str()) {
+        Some("invalid_grant") => Error::RefreshTokenInvalid,
+        Some("invalid_client") => Error::IncorrectApiKey,
+        _ => Error::RequestFailed { status },
+    }
+}
+
 fn classify_login_error(error_res: &ConnectErrorRes, code: u16) -> Error {
     let error_desc = error_res.error_description.clone();
     let error_desc = error_desc.as_deref();
@@ -1783,23 +1841,19 @@ fn classify_login_error(error_res: &ConnectErrorRes, code: u16) -> Error {
             }
             _ => {}
         },
-        "" => {
+        "" if matches!(error_desc, None | Some("")) => {
             // bitwarden_rs returns an empty error and error_description for
             // this case, for some reason
-            if error_desc.is_none() || error_desc == Some("") {
-                if let Some(error_model) = error_res.error_model.as_ref() {
-                    let message = error_model.message.as_str().to_string();
-                    match message.as_str() {
-                        "Username or password is incorrect. Try again"
-                        | "TOTP code is not a number" => {
+            if let Some(error_model) = error_res.error_model.as_ref() {
+                let message = error_model.message.as_str().to_string();
+                match message.as_str() {
+                    "Username or password is incorrect. Try again"
+                    | "TOTP code is not a number" => {
+                        return Error::IncorrectPassword { message };
+                    }
+                    s => {
+                        if s.starts_with("Invalid TOTP code! Server time: ") {
                             return Error::IncorrectPassword { message };
-                        }
-                        s => {
-                            if s.starts_with(
-                                "Invalid TOTP code! Server time: ",
-                            ) {
-                                return Error::IncorrectPassword { message };
-                            }
                         }
                     }
                 }
@@ -1808,7 +1862,7 @@ fn classify_login_error(error_res: &ConnectErrorRes, code: u16) -> Error {
         _ => {}
     }
 
-    log::warn!("unexpected error received during login: {error_res:?}");
+    log::warn!("unexpected login error (HTTP {code})");
     Error::RequestFailed { status: code }
 }
 
@@ -1820,11 +1874,11 @@ mod refresh_tests {
     fn refresh_response_accepts_rotating_and_nonrotating_servers() {
         let rotated: ConnectRefreshTokenRes = serde_json::from_str(
             r#"{"access_token":"new-access","refresh_token":"new-refresh"}"#,
-        ).unwrap();
+        )
+        .unwrap();
         assert_eq!(rotated.refresh_token.as_deref(), Some("new-refresh"));
-        let stable: ConnectRefreshTokenRes = serde_json::from_str(
-            r#"{"access_token":"new-access"}"#,
-        ).unwrap();
+        let stable: ConnectRefreshTokenRes =
+            serde_json::from_str(r#"{"access_token":"new-access"}"#).unwrap();
         assert!(stable.refresh_token.is_none());
     }
 }
@@ -1857,5 +1911,50 @@ mod test {
             ),
             Error::RequestFailed { status: 400 }
         ));
+    }
+}
+
+#[cfg(test)]
+mod compatibility_tests {
+    use super::*;
+
+    #[test]
+    fn refresh_errors_distinguish_rejected_credentials_from_server_failure() {
+        let error =
+            serde_json::from_str(r#"{"error":"invalid_grant"}"#).unwrap();
+        assert!(matches!(
+            classify_refresh_error(400, Some(&error)),
+            Error::RefreshTokenInvalid
+        ));
+        assert!(matches!(
+            classify_refresh_error(502, None),
+            Error::RequestFailed { status: 502 }
+        ));
+    }
+
+    #[test]
+    fn sync_omits_archived_and_deleted_but_retains_write_metadata() {
+        let mut cipher = serde_json::json!({
+            "id": "test", "name": "ciphertext", "key": "wrapped", "favorite": true,
+            "revisionDate": "date", "reprompt": 1,
+            "login": {"fido2Credentials": [{"credentialId": "encrypted"}]}
+        });
+        let entry = |v| {
+            serde_json::from_value::<SyncResCipher>(v)
+                .unwrap()
+                .to_entry(&[])
+        };
+        let active = entry(cipher.clone()).unwrap();
+        assert!(active.favorite && active.master_password_reprompt());
+        assert_eq!(active.revision_date.as_deref(), Some("date"));
+        assert_eq!(
+            active.login_extra["fido2Credentials"],
+            cipher["login"]["fido2Credentials"]
+        );
+        for field in ["archivedDate", "ArchivedDate", "deletedDate"] {
+            cipher[field] = "date".into();
+            assert!(entry(cipher.clone()).is_none());
+            cipher.as_object_mut().unwrap().remove(field);
+        }
     }
 }

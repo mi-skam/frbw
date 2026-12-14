@@ -120,7 +120,8 @@ async fn handle_request(
     let req = match req {
         Ok(msg) => msg,
         Err(error) => {
-            sock.send(&frbw::protocol::Response::Error { error }).await?;
+            sock.send(&frbw::protocol::Response::Error { error })
+                .await?;
             return Ok(());
         }
     };

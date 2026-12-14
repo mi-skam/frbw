@@ -18,6 +18,11 @@ pub struct Entry {
     pub notes: Option<String>,
     pub history: Vec<HistoryEntry>,
     pub key: Option<String>,
+    pub revision_date: Option<String>,
+    #[serde(default)]
+    pub favorite: bool,
+    #[serde(default)]
+    pub login_extra: serde_json::Map<String, serde_json::Value>,
     pub master_password_reprompt: crate::api::CipherRepromptType,
 }
 
@@ -239,23 +244,28 @@ impl Db {
 
     pub fn save(&self, server: &str, email: &str) -> Result<()> {
         let file = crate::dirs::db_file(server, email);
-        let bytes = serde_json::to_vec(self).map_err(|source| {
-            Error::SaveDbJson { source, file: file.clone() }
-        })?;
+        let bytes =
+            serde_json::to_vec(self).map_err(|source| Error::SaveDbJson {
+                source,
+                file: file.clone(),
+            })?;
         atomic_save(&file, &bytes)
             .map_err(|source| Error::SaveDb { source, file })
     }
 
     pub async fn save_async(&self, server: &str, email: &str) -> Result<()> {
         let file = crate::dirs::db_file(server, email);
-        let bytes = serde_json::to_vec(self).map_err(|source| {
-            Error::SaveDbJson { source, file: file.clone() }
-        })?;
+        let bytes =
+            serde_json::to_vec(self).map_err(|source| Error::SaveDbJson {
+                source,
+                file: file.clone(),
+            })?;
         let destination = file.clone();
         tokio::task::spawn_blocking(move || atomic_save(&destination, &bytes))
             .await
             .map_err(|source| Error::SaveDbAsync {
-                source: std::io::Error::other(source), file: file.clone(),
+                source: std::io::Error::other(source),
+                file: file.clone(),
             })?
             .map_err(|source| Error::SaveDbAsync { source, file })
     }
@@ -310,8 +320,12 @@ mod persistence_tests {
         std::os::unix::fs::symlink(&elsewhere, &target).unwrap();
         atomic_save(&target, br#"{"refresh_token":"rotated"}"#).unwrap();
         assert_eq!(std::fs::read(&elsewhere).unwrap(), b"old");
-        assert_eq!(std::fs::metadata(&target).unwrap().permissions().mode() & 0o777, 0o600);
-        let saved: serde_json::Value = serde_json::from_slice(&std::fs::read(&target).unwrap()).unwrap();
+        assert_eq!(
+            std::fs::metadata(&target).unwrap().permissions().mode() & 0o777,
+            0o600
+        );
+        let saved: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(&target).unwrap()).unwrap();
         assert_eq!(saved["refresh_token"], "rotated");
         // Also replace a regular file with a shorter complete snapshot.
         atomic_save(&target, b"{}").unwrap();
@@ -326,7 +340,10 @@ mod persistence_tests {
         std::fs::create_dir(&target).unwrap();
         std::fs::write(target.join("cached"), b"preserved").unwrap();
         assert!(atomic_save(&target, b"replacement").is_err());
-        assert_eq!(std::fs::read(target.join("cached")).unwrap(), b"preserved");
+        assert_eq!(
+            std::fs::read(target.join("cached")).unwrap(),
+            b"preserved"
+        );
         assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
     }
 }

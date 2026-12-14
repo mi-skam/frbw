@@ -133,6 +133,7 @@ impl State {
         self.master_password_reprompt_initialized
     }
 
+    #[cfg(feature = "ssh-agent")]
     pub fn last_environment(&self) -> &frbw::protocol::Environment {
         &self.last_environment
     }

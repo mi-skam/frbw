@@ -199,61 +199,12 @@ pub fn edit(
     access_token: &str,
     refresh_token: &str,
     user_id: &str,
-    id: &str,
-    org_id: Option<&str>,
-    name: &str,
-    data: &crate::db::EntryData,
-    fields: &[crate::db::Field],
-    notes: Option<&str>,
-    folder_uuid: Option<&str>,
-    history: &[crate::db::HistoryEntry],
-    key: Option<&str>,
+    entry: &crate::db::Entry,
 ) -> Result<(Option<RefreshedTokens>, Result<()>)> {
-    with_exchange_refresh_token(access_token, refresh_token, |access_token| {
-        edit_once(
-            access_token,
-            user_id,
-            id,
-            org_id,
-            name,
-            data,
-            fields,
-            notes,
-            folder_uuid,
-            history,
-            key,
-        )
-    })
-}
-
-fn edit_once(
-    access_token: &str,
-    user_id: &str,
-    id: &str,
-    org_id: Option<&str>,
-    name: &str,
-    data: &crate::db::EntryData,
-    fields: &[crate::db::Field],
-    notes: Option<&str>,
-    folder_uuid: Option<&str>,
-    history: &[crate::db::HistoryEntry],
-    key: Option<&str>,
-) -> Result<()> {
     let (client, _) = api_client()?;
-    client.edit(
-        access_token,
-        user_id,
-        id,
-        org_id,
-        name,
-        data,
-        fields,
-        notes,
-        folder_uuid,
-        history,
-        key,
-    )?;
-    Ok(())
+    with_exchange_refresh_token(access_token, refresh_token, |access_token| {
+        client.edit(access_token, user_id, entry)
+    })
 }
 
 pub fn remove(

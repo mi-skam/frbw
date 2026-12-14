@@ -9,6 +9,7 @@ pub fn edit(contents: &str, help: &str) -> Result<String> {
         // directly read from piped content
         return match std::io::read_to_string(std::io::stdin()) {
             Err(e) => Err(Error::FailedToReadFromStdin { err: e }),
+            Ok(res) if res.trim().is_empty() => Err(Error::EmptyStdin),
             Ok(res) => Ok(res),
         };
     }
