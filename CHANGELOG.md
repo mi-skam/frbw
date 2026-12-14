@@ -1,6 +1,20 @@
 # Changelog
 
-## Unreleased (jieniu)
+## [frbw 1.15.1] - 2026-12-14
+
+First fork release, based on rbw 1.15.0. Thanks to the upstream maintainers
+and patch authors. See [upstream triage](docs/UPSTREAM.md) for attribution
+and the remaining compatibility work.
+
+* Ship `frbw`, `frbw-agent` and `FRBW_PROFILE` alongside, not over, rbw.
+* Send `encryptedFor` for Vaultwarden 1.37+ writes. Use the item key for
+  edits, pass the last known revision and keep favorites, reprompt and login
+  metadata. Skip unchanged edits. Reject empty non-interactive input.
+* Apply current protocol headers and client certificate settings consistently.
+  Handle device verification prompts and report rejected refresh tokens.
+* Omit archived records and return nonzero when plain `get` has no value.
+* Update dependencies. SSH signing requires `--features ssh-agent` while
+  its optional crypto dependencies have outstanding advisories.
 
 * Persist rotated refresh tokens at every refresh caller, including failed
   operation retries (adapted from Fredrik Ekre's e1fd97a3, upstream PR #378).
