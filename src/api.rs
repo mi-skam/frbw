@@ -958,7 +958,7 @@ impl Client {
                 .unwrap(),
             device_type: u32::from(DEVICE_TYPE),
             device_identifier: device_id.to_string(),
-            device_name: "rbw".to_string(),
+            device_name: "frbw".to_string(),
             device_push_token: String::new(),
             two_factor_token: None,
             two_factor_provider: None,
@@ -1017,7 +1017,7 @@ impl Client {
                     client_id: "cli".to_string(),
                     device_type: u32::from(DEVICE_TYPE),
                     device_identifier: device_id.to_string(),
-                    device_name: "rbw".to_string(),
+                    device_name: "frbw".to_string(),
                     device_push_token: String::new(),
                     two_factor_token: two_factor_token
                         .map(std::string::ToString::to_string),
@@ -1037,7 +1037,7 @@ impl Client {
                 client_id: "cli".to_string(),
                 device_type: 8,
                 device_identifier: device_id.to_string(),
-                device_name: "rbw".to_string(),
+                device_name: "frbw".to_string(),
                 device_push_token: String::new(),
                 two_factor_token: two_factor_token
                     .map(std::string::ToString::to_string),
@@ -1695,8 +1695,8 @@ async fn handle_sso_callback(
 
             axum::http::Response::builder().status(axum::http::StatusCode::OK).
             body(
-                "<html><head><title>Success | rbw</title></head><body> \
-                  <h1>Successfully authenticated with rbw</h1> \
+                "<html><head><title>Success | frbw</title></head><body> \
+                  <h1>Successfully authenticated with frbw</h1> \
                   <p>You may now close this tab and return to the terminal.</p> \
                   </body></html>".to_string()).unwrap()
         }
@@ -1705,8 +1705,8 @@ async fn handle_sso_callback(
 
             axum::http::Response::builder().status(axum::http::StatusCode::BAD_REQUEST).
             body(
-                "<html><head><title>Failed | rbw</title></head><body> \
-                  <h1>Something went wrong logging into the rbw</h1> \
+                "<html><head><title>Failed | frbw</title></head><body> \
+                  <h1>Something went wrong logging into the frbw</h1> \
                   <p>You may now close this tab and return to the terminal.</p> \
                   </body></html>".to_string()).unwrap()
         }

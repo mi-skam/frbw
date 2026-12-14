@@ -10,9 +10,9 @@ impl Sock {
 
     pub async fn send(
         &mut self,
-        res: &rbw::protocol::Response,
+        res: &frbw::protocol::Response,
     ) -> anyhow::Result<()> {
-        if let rbw::protocol::Response::Error { error } = res {
+        if let frbw::protocol::Response::Error { error } = res {
             log::warn!("{error}");
         }
 
@@ -32,7 +32,7 @@ impl Sock {
 
     pub async fn recv(
         &mut self,
-    ) -> anyhow::Result<std::result::Result<rbw::protocol::Request, String>>
+    ) -> anyhow::Result<std::result::Result<frbw::protocol::Request, String>>
     {
         let Self(sock) = self;
         let mut buf = tokio::io::BufStream::new(sock);
@@ -46,7 +46,7 @@ impl Sock {
 }
 
 pub fn listen() -> anyhow::Result<tokio::net::UnixListener> {
-    let path = rbw::dirs::socket_file();
+    let path = frbw::dirs::socket_file();
     // if the socket already doesn't exist, that's fine
     let _ = std::fs::remove_file(&path);
     let sock = tokio::net::UnixListener::bind(&path)

@@ -3,9 +3,9 @@ use sha2::Digest as _;
 
 pub async fn register(
     sock: &mut crate::sock::Sock,
-    environment: &rbw::protocol::Environment,
+    environment: &frbw::protocol::Environment,
 ) -> anyhow::Result<()> {
-    let db = load_db().await.unwrap_or_else(|_| rbw::db::Db::new());
+    let db = load_db().await.unwrap_or_else(|_| frbw::db::Db::new());
 
     if db.needs_login() {
         let url_str = config_base_url().await?;
@@ -13,7 +13,7 @@ pub async fn register(
             .context("failed to parse base url")?;
         let Some(host) = url.host_str() else {
             return Err(anyhow::anyhow!(
-                "couldn't find host in rbw base url {url_str}"
+                "couldn't find host in frbw base url {url_str}"
             ));
         };
 
@@ -28,7 +28,7 @@ pub async fn register(
             } else {
                 None
             };
-            let client_id = rbw::pinentry::getpin(
+            let client_id = frbw::pinentry::getpin(
                 &config_pinentry().await?,
                 "API key client__id",
                 &format!("Log in to {host}"),
@@ -38,7 +38,7 @@ pub async fn register(
             )
             .await
             .context("failed to read client_id from pinentry")?;
-            let client_secret = rbw::pinentry::getpin(
+            let client_secret = frbw::pinentry::getpin(
                 &config_pinentry().await?,
                 "API key client__secret",
                 &format!("Log in to {host}"),
@@ -48,14 +48,14 @@ pub async fn register(
             )
             .await
             .context("failed to read client_secret from pinentry")?;
-            let apikey = rbw::locked::ApiKey::new(client_id, client_secret);
-            match rbw::actions::register(&email, apikey.clone()).await {
+            let apikey = frbw::locked::ApiKey::new(client_id, client_secret);
+            match frbw::actions::register(&email, apikey.clone()).await {
                 Ok(()) => {
                     break;
                 }
-                Err(rbw::error::Error::IncorrectPassword { message }) => {
+                Err(frbw::error::Error::IncorrectPassword { message }) => {
                     if i == 3 {
-                        return Err(rbw::error::Error::IncorrectPassword {
+                        return Err(frbw::error::Error::IncorrectPassword {
                             message,
                         })
                         .context("failed to log in to bitwarden instance");
@@ -78,9 +78,9 @@ pub async fn register(
 pub async fn login(
     sock: &mut crate::sock::Sock,
     state: std::sync::Arc<tokio::sync::Mutex<crate::state::State>>,
-    environment: &rbw::protocol::Environment,
+    environment: &frbw::protocol::Environment,
 ) -> anyhow::Result<()> {
-    let db = load_db().await.unwrap_or_else(|_| rbw::db::Db::new());
+    let db = load_db().await.unwrap_or_else(|_| frbw::db::Db::new());
 
     if db.needs_login() {
         let url_str = config_base_url().await?;
@@ -88,7 +88,7 @@ pub async fn login(
             .context("failed to parse base url")?;
         let Some(host) = url.host_str() else {
             return Err(anyhow::anyhow!(
-                "couldn't find host in rbw base url {url_str}"
+                "couldn't find host in frbw base url {url_str}"
             ));
         };
 
@@ -103,7 +103,7 @@ pub async fn login(
             } else {
                 None
             };
-            let password = rbw::pinentry::getpin(
+            let password = frbw::pinentry::getpin(
                 &config_pinentry().await?,
                 "Master Password",
                 &format!("Log in to {host}"),
@@ -113,7 +113,7 @@ pub async fn login(
             )
             .await
             .context("failed to read password from pinentry")?;
-            match rbw::actions::login(
+            match frbw::actions::login(
                 &email,
                 password.clone(),
                 None,
@@ -147,25 +147,25 @@ pub async fn login(
                     .await?;
                     break 'attempts;
                 }
-                Err(rbw::error::Error::TwoFactorRequired {
+                Err(frbw::error::Error::TwoFactorRequired {
                     providers,
                     sso_email_2fa_session_token,
                 }) => {
                     let supported_types = vec![
-                        rbw::api::TwoFactorProviderType::Authenticator,
-                        rbw::api::TwoFactorProviderType::Yubikey,
-                        rbw::api::TwoFactorProviderType::Email,
+                        frbw::api::TwoFactorProviderType::Authenticator,
+                        frbw::api::TwoFactorProviderType::Yubikey,
+                        frbw::api::TwoFactorProviderType::Email,
                     ];
 
                     for provider in supported_types {
                         if providers.contains(&provider) {
                             if provider
-                                == rbw::api::TwoFactorProviderType::Email
+                                == frbw::api::TwoFactorProviderType::Email
                             {
                                 if let Some(sso_email_2fa_session_token) =
                                     sso_email_2fa_session_token
                                 {
-                                    rbw::actions::send_two_factor_email(
+                                    frbw::actions::send_two_factor_email(
                                         &email,
                                         &sso_email_2fa_session_token,
                                     )
@@ -208,7 +208,7 @@ pub async fn login(
                         "unsupported two factor methods: {providers:?}"
                     ));
                 }
-                Err(rbw::error::Error::NewDeviceVerificationRequired) => {
+                Err(frbw::error::Error::NewDeviceVerificationRequired) => {
                     let (
                         access_token,
                         refresh_token,
@@ -239,9 +239,9 @@ pub async fn login(
                     .await?;
                     break 'attempts;
                 }
-                Err(rbw::error::Error::IncorrectPassword { message }) => {
+                Err(frbw::error::Error::IncorrectPassword { message }) => {
                     if i == 3 {
-                        return Err(rbw::error::Error::IncorrectPassword {
+                        return Err(frbw::error::Error::IncorrectPassword {
                             message,
                         })
                         .context("failed to log in to bitwarden instance");
@@ -262,14 +262,14 @@ pub async fn login(
 }
 
 async fn two_factor(
-    environment: &rbw::protocol::Environment,
+    environment: &frbw::protocol::Environment,
     email: &str,
-    password: rbw::locked::Password,
-    provider: rbw::api::TwoFactorProviderType,
+    password: frbw::locked::Password,
+    provider: frbw::api::TwoFactorProviderType,
 ) -> anyhow::Result<(
     String,
     String,
-    rbw::api::KdfType,
+    frbw::api::KdfType,
     u32,
     Option<u32>,
     Option<u32>,
@@ -284,7 +284,7 @@ async fn two_factor(
         } else {
             None
         };
-        let code = rbw::pinentry::getpin(
+        let code = frbw::pinentry::getpin(
             &config_pinentry().await?,
             provider.header(),
             provider.message(),
@@ -296,7 +296,7 @@ async fn two_factor(
         .context("failed to read code from pinentry")?;
         let code = std::str::from_utf8(code.password())
             .context("code was not valid utf8")?;
-        match rbw::actions::login(
+        match frbw::actions::login(
             email,
             password.clone(),
             Some(code),
@@ -324,9 +324,9 @@ async fn two_factor(
                     protected_key,
                 ))
             }
-            Err(rbw::error::Error::IncorrectPassword { message }) => {
+            Err(frbw::error::Error::IncorrectPassword { message }) => {
                 if i == 3 {
-                    return Err(rbw::error::Error::IncorrectPassword {
+                    return Err(frbw::error::Error::IncorrectPassword {
                         message,
                     })
                     .context("failed to log in to bitwarden instance");
@@ -334,10 +334,10 @@ async fn two_factor(
                 err_msg = Some(message);
             }
             // can get this if the user passes an empty string
-            Err(rbw::error::Error::TwoFactorRequired { .. }) => {
+            Err(frbw::error::Error::TwoFactorRequired { .. }) => {
                 let message = "TOTP code is not a number".to_string();
                 if i == 3 {
-                    return Err(rbw::error::Error::IncorrectPassword {
+                    return Err(frbw::error::Error::IncorrectPassword {
                         message,
                     })
                     .context("failed to log in to bitwarden instance");
@@ -355,13 +355,13 @@ async fn two_factor(
 }
 
 async fn new_device_verification(
-    environment: &rbw::protocol::Environment,
+    environment: &frbw::protocol::Environment,
     email: &str,
-    password: rbw::locked::Password,
+    password: frbw::locked::Password,
 ) -> anyhow::Result<(
     String,
     String,
-    rbw::api::KdfType,
+    frbw::api::KdfType,
     u32,
     Option<u32>,
     Option<u32>,
@@ -376,7 +376,7 @@ async fn new_device_verification(
         } else {
             None
         };
-        let code = rbw::pinentry::getpin(
+        let code = frbw::pinentry::getpin(
             &config_pinentry().await?,
             "New Device Verification Code",
             "Bitwarden requires verification for logins from new devices. Enter the code that was sent to your email.",
@@ -388,7 +388,7 @@ async fn new_device_verification(
         .context("failed to read code from pinentry")?;
         let code = std::str::from_utf8(code.password())
             .context("code was not valid utf8")?;
-        match rbw::actions::login(
+        match frbw::actions::login(
             email,
             password.clone(),
             None,
@@ -398,9 +398,9 @@ async fn new_device_verification(
         .await
         {
             Ok(res) => return Ok(res),
-            Err(rbw::error::Error::IncorrectPassword { message }) => {
+            Err(frbw::error::Error::IncorrectPassword { message }) => {
                 if i == 3 {
-                    return Err(rbw::error::Error::IncorrectPassword {
+                    return Err(frbw::error::Error::IncorrectPassword {
                         message,
                     })
                     .context("failed to log in to bitwarden instance");
@@ -421,13 +421,13 @@ async fn login_success(
     state: std::sync::Arc<tokio::sync::Mutex<crate::state::State>>,
     access_token: String,
     refresh_token: String,
-    kdf: rbw::api::KdfType,
+    kdf: frbw::api::KdfType,
     iterations: u32,
     memory: Option<u32>,
     parallelism: Option<u32>,
     protected_key: String,
-    password: rbw::locked::Password,
-    mut db: rbw::db::Db,
+    password: frbw::locked::Password,
+    mut db: frbw::db::Db,
     email: String,
 ) -> anyhow::Result<()> {
     db.access_token = Some(access_token.clone());
@@ -448,7 +448,7 @@ async fn login_success(
         ));
     };
 
-    let res = rbw::actions::unlock(
+    let res = frbw::actions::unlock(
         &email,
         &password,
         kdf,
@@ -474,7 +474,7 @@ async fn login_success(
 
 async fn unlock_state(
     state: std::sync::Arc<tokio::sync::Mutex<crate::state::State>>,
-    environment: &rbw::protocol::Environment,
+    environment: &frbw::protocol::Environment,
 ) -> anyhow::Result<()> {
     if state.lock().await.needs_unlock() {
         let db = load_db().await?;
@@ -514,12 +514,12 @@ async fn unlock_state(
             } else {
                 None
             };
-            let password = rbw::pinentry::getpin(
+            let password = frbw::pinentry::getpin(
                 &config_pinentry().await?,
                 "Master Password",
                 &format!(
                     "Unlock the local database for '{}'",
-                    rbw::dirs::profile()
+                    frbw::dirs::profile()
                 ),
                 err.as_deref(),
                 environment,
@@ -527,7 +527,7 @@ async fn unlock_state(
             )
             .await
             .context("failed to read password from pinentry")?;
-            match rbw::actions::unlock(
+            match frbw::actions::unlock(
                 &email,
                 &password,
                 kdf,
@@ -542,9 +542,9 @@ async fn unlock_state(
                     unlock_success(state, keys, org_keys).await?;
                     break;
                 }
-                Err(rbw::error::Error::IncorrectPassword { message }) => {
+                Err(frbw::error::Error::IncorrectPassword { message }) => {
                     if i == 3 {
-                        return Err(rbw::error::Error::IncorrectPassword {
+                        return Err(frbw::error::Error::IncorrectPassword {
                             message,
                         })
                         .context("failed to unlock database");
@@ -562,7 +562,7 @@ async fn unlock_state(
 pub async fn unlock(
     sock: &mut crate::sock::Sock,
     state: std::sync::Arc<tokio::sync::Mutex<crate::state::State>>,
-    environment: &rbw::protocol::Environment,
+    environment: &frbw::protocol::Environment,
 ) -> anyhow::Result<()> {
     unlock_state(state, environment).await?;
 
@@ -573,8 +573,8 @@ pub async fn unlock(
 
 async fn unlock_success(
     state: std::sync::Arc<tokio::sync::Mutex<crate::state::State>>,
-    keys: rbw::locked::Keys,
-    org_keys: std::collections::HashMap<String, rbw::locked::Keys>,
+    keys: frbw::locked::Keys,
+    org_keys: std::collections::HashMap<String, frbw::locked::Keys>,
 ) -> anyhow::Result<()> {
     let mut state = state.lock().await;
     state.priv_key = Some(keys);
@@ -622,7 +622,7 @@ pub async fn sync(
     } else {
         return Err(anyhow::anyhow!("failed to find refresh token in db"));
     };
-    let (tokens, result) = rbw::actions::sync(&access_token, &refresh_token)
+    let (tokens, result) = frbw::actions::sync(&access_token, &refresh_token)
         .await
         .context("failed to sync database from server")?;
     if let Some(tokens) = tokens {
@@ -656,7 +656,7 @@ pub async fn sync(
 
 async fn decrypt_cipher(
     state: std::sync::Arc<tokio::sync::Mutex<crate::state::State>>,
-    environment: &rbw::protocol::Environment,
+    environment: &frbw::protocol::Environment,
     cipherstring: &str,
     entry_key: Option<&str>,
     org_id: Option<&str>,
@@ -673,9 +673,9 @@ async fn decrypt_cipher(
     };
     let entry_key = if let Some(entry_key) = entry_key {
         let key_cipherstring =
-            rbw::cipherstring::CipherString::new(entry_key)
+            frbw::cipherstring::CipherString::new(entry_key)
                 .context("failed to parse individual item encryption key")?;
-        Some(rbw::locked::Keys::new(
+        Some(frbw::locked::Keys::new(
             key_cipherstring.decrypt_locked_symmetric(keys).context(
                 "failed to decrypt individual item encryption key",
             )?,
@@ -728,7 +728,7 @@ async fn decrypt_cipher(
             } else {
                 None
             };
-            let password = rbw::pinentry::getpin(
+            let password = frbw::pinentry::getpin(
                 &config_pinentry().await?,
                 "Master Password",
                 "Accessing this entry requires the master password",
@@ -738,7 +738,7 @@ async fn decrypt_cipher(
             )
             .await
             .context("failed to read password from pinentry")?;
-            match rbw::actions::unlock(
+            match frbw::actions::unlock(
                 &email,
                 &password,
                 kdf,
@@ -752,9 +752,9 @@ async fn decrypt_cipher(
                 Ok(_) => {
                     break;
                 }
-                Err(rbw::error::Error::IncorrectPassword { message }) => {
+                Err(frbw::error::Error::IncorrectPassword { message }) => {
                     if i == 3 {
-                        return Err(rbw::error::Error::IncorrectPassword {
+                        return Err(frbw::error::Error::IncorrectPassword {
                             message,
                         })
                         .context("failed to unlock database");
@@ -766,7 +766,7 @@ async fn decrypt_cipher(
         }
     }
 
-    let cipherstring = rbw::cipherstring::CipherString::new(cipherstring)
+    let cipherstring = frbw::cipherstring::CipherString::new(cipherstring)
         .context("failed to parse encrypted secret")?;
     let plaintext = String::from_utf8(
         cipherstring
@@ -781,7 +781,7 @@ async fn decrypt_cipher(
 pub async fn decrypt(
     sock: &mut crate::sock::Sock,
     state: std::sync::Arc<tokio::sync::Mutex<crate::state::State>>,
-    environment: &rbw::protocol::Environment,
+    environment: &frbw::protocol::Environment,
     cipherstring: &str,
     entry_key: Option<&str>,
     org_id: Option<&str>,
@@ -809,9 +809,9 @@ pub async fn encrypt(
     };
     let entry_keys = if let Some(entry_key) = entry_key {
         let key_cipherstring =
-            rbw::cipherstring::CipherString::new(entry_key)
+            frbw::cipherstring::CipherString::new(entry_key)
                 .context("failed to parse individual item encryption key")?;
-        Some(rbw::locked::Keys::new(
+        Some(frbw::locked::Keys::new(
             key_cipherstring.decrypt_locked_symmetric(keys).context(
                 "failed to decrypt individual item encryption key",
             )?,
@@ -819,7 +819,7 @@ pub async fn encrypt(
     } else {
         None
     };
-    let cipherstring = rbw::cipherstring::CipherString::encrypt_symmetric(
+    let cipherstring = frbw::cipherstring::CipherString::encrypt_symmetric(
         entry_keys.as_ref().unwrap_or(keys),
         plaintext.as_bytes(),
     )
@@ -854,7 +854,7 @@ pub async fn clipboard_store(
     _state: std::sync::Arc<tokio::sync::Mutex<crate::state::State>>,
     _text: &str,
 ) -> anyhow::Result<()> {
-    sock.send(&rbw::protocol::Response::Error {
+    sock.send(&frbw::protocol::Response::Error {
         error: "clipboard not supported".to_string(),
     })
     .await?;
@@ -863,8 +863,8 @@ pub async fn clipboard_store(
 }
 
 pub async fn version(sock: &mut crate::sock::Sock) -> anyhow::Result<()> {
-    sock.send(&rbw::protocol::Response::Version {
-        version: rbw::protocol::VERSION,
+    sock.send(&frbw::protocol::Response::Version {
+        version: frbw::protocol::VERSION,
     })
     .await?;
 
@@ -872,7 +872,7 @@ pub async fn version(sock: &mut crate::sock::Sock) -> anyhow::Result<()> {
 }
 
 async fn respond_ack(sock: &mut crate::sock::Sock) -> anyhow::Result<()> {
-    sock.send(&rbw::protocol::Response::Ack).await?;
+    sock.send(&frbw::protocol::Response::Ack).await?;
 
     Ok(())
 }
@@ -881,7 +881,7 @@ async fn respond_decrypt(
     sock: &mut crate::sock::Sock,
     plaintext: String,
 ) -> anyhow::Result<()> {
-    sock.send(&rbw::protocol::Response::Decrypt { plaintext })
+    sock.send(&frbw::protocol::Response::Decrypt { plaintext })
         .await?;
 
     Ok(())
@@ -891,24 +891,24 @@ async fn respond_encrypt(
     sock: &mut crate::sock::Sock,
     cipherstring: String,
 ) -> anyhow::Result<()> {
-    sock.send(&rbw::protocol::Response::Encrypt { cipherstring })
+    sock.send(&frbw::protocol::Response::Encrypt { cipherstring })
         .await?;
 
     Ok(())
 }
 
 async fn config_email() -> anyhow::Result<String> {
-    let config = rbw::config::Config::load_async().await?;
+    let config = frbw::config::Config::load_async().await?;
     config.email.map_or_else(
         || Err(anyhow::anyhow!("failed to find email address in config")),
         Ok,
     )
 }
 
-async fn load_db() -> anyhow::Result<rbw::db::Db> {
-    let config = rbw::config::Config::load_async().await?;
+async fn load_db() -> anyhow::Result<frbw::db::Db> {
+    let config = frbw::config::Config::load_async().await?;
     if let Some(email) = &config.email {
-        rbw::db::Db::load_async(&config.server_name(), email)
+        frbw::db::Db::load_async(&config.server_name(), email)
             .await
             .map_err(anyhow::Error::new)
     } else {
@@ -916,8 +916,8 @@ async fn load_db() -> anyhow::Result<rbw::db::Db> {
     }
 }
 
-async fn save_db(db: &rbw::db::Db) -> anyhow::Result<()> {
-    let config = rbw::config::Config::load_async().await?;
+async fn save_db(db: &frbw::db::Db) -> anyhow::Result<()> {
+    let config = frbw::config::Config::load_async().await?;
     if let Some(email) = &config.email {
         db.save_async(&config.server_name(), email)
             .await
@@ -928,12 +928,12 @@ async fn save_db(db: &rbw::db::Db) -> anyhow::Result<()> {
 }
 
 async fn config_base_url() -> anyhow::Result<String> {
-    let config = rbw::config::Config::load_async().await?;
+    let config = frbw::config::Config::load_async().await?;
     Ok(config.base_url())
 }
 
 async fn config_pinentry() -> anyhow::Result<String> {
-    let config = rbw::config::Config::load_async().await?;
+    let config = frbw::config::Config::load_async().await?;
     Ok(config.pinentry)
 }
 
@@ -944,11 +944,11 @@ pub async fn subscribe_to_notifications(
         return Ok(());
     }
 
-    let config = rbw::config::Config::load_async()
+    let config = frbw::config::Config::load_async()
         .await
         .context("Config is missing")?;
     let email = config.email.clone().context("Config is missing email")?;
-    let db = rbw::db::Db::load_async(config.server_name().as_str(), &email)
+    let db = frbw::db::Db::load_async(config.server_name().as_str(), &email)
         .await?;
     let access_token =
         db.access_token.context("Error getting access token")?;
@@ -983,7 +983,7 @@ pub async fn get_ssh_public_keys(
     let mut pubkeys = Vec::new();
 
     for entry in db.entries {
-        if let rbw::db::EntryData::SshKey {
+        if let frbw::db::EntryData::SshKey {
             public_key: Some(encrypted),
             ..
         } = &entry.data
@@ -1020,7 +1020,7 @@ pub async fn find_ssh_private_key(
     let db = load_db().await?;
 
     for entry in db.entries {
-        if let rbw::db::EntryData::SshKey {
+        if let frbw::db::EntryData::SshKey {
             private_key,
             public_key,
             ..

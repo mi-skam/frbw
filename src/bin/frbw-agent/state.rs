@@ -1,9 +1,9 @@
 use sha2::Digest as _;
 
 pub struct State {
-    pub priv_key: Option<rbw::locked::Keys>,
+    pub priv_key: Option<frbw::locked::Keys>,
     pub org_keys:
-        Option<std::collections::HashMap<String, rbw::locked::Keys>>,
+        Option<std::collections::HashMap<String, frbw::locked::Keys>>,
     pub timeout: crate::timeout::Timeout,
     pub timeout_duration: std::time::Duration,
     pub sync_timeout: crate::timeout::Timeout,
@@ -17,19 +17,19 @@ pub struct State {
     // can't properly initialize the pinentry process. we work around this by
     // just reusing the last environment we saw being sent to the main agent
     // (there should be at least one in most cases because you need to start
-    // the rbw agent in order to make it start serving on the ssh agent
+    // the frbw agent in order to make it start serving on the ssh agent
     // socket, and that initial request should come with an environment).
     //
     // we should not use this for any requests on the main agent, those
     // should all send their own environment over.
-    pub last_environment: rbw::protocol::Environment,
+    pub last_environment: frbw::protocol::Environment,
 
     #[cfg(feature = "clipboard")]
     pub clipboard: Option<arboard::Clipboard>,
 }
 
 impl State {
-    pub fn key(&self, org_id: Option<&str>) -> Option<&rbw::locked::Keys> {
+    pub fn key(&self, org_id: Option<&str>) -> Option<&frbw::locked::Keys> {
         org_id.map_or(self.priv_key.as_ref(), |id| {
             self.org_keys.as_ref().and_then(|h| h.get(id))
         })
@@ -53,7 +53,7 @@ impl State {
         self.sync_timeout.set(self.sync_timeout_duration);
     }
 
-    // the way we structure the client/agent split in rbw makes the master
+    // the way we structure the client/agent split in frbw makes the master
     // password reprompt feature a bit complicated to implement - it would be
     // a lot easier to just have the client do the prompting, but that would
     // leave it open to someone reading the cipherstring from the local
@@ -76,7 +76,7 @@ impl State {
     // forces a reprompt.
     pub fn set_master_password_reprompt(
         &mut self,
-        entries: &[rbw::db::Entry],
+        entries: &[frbw::db::Entry],
     ) {
         self.master_password_reprompt.clear();
 
@@ -97,15 +97,15 @@ impl State {
             }
 
             match &entry.data {
-                rbw::db::EntryData::Login { password, totp, .. } => {
+                frbw::db::EntryData::Login { password, totp, .. } => {
                     insert(password.as_deref());
                     insert(totp.as_deref());
                 }
-                rbw::db::EntryData::Card { number, code, .. } => {
+                frbw::db::EntryData::Card { number, code, .. } => {
                     insert(number.as_deref());
                     insert(code.as_deref());
                 }
-                rbw::db::EntryData::Identity {
+                frbw::db::EntryData::Identity {
                     ssn,
                     passport_number,
                     ..
@@ -113,14 +113,14 @@ impl State {
                     insert(ssn.as_deref());
                     insert(passport_number.as_deref());
                 }
-                rbw::db::EntryData::SecureNote => {}
-                rbw::db::EntryData::SshKey { private_key, .. } => {
+                frbw::db::EntryData::SecureNote => {}
+                frbw::db::EntryData::SshKey { private_key, .. } => {
                     insert(private_key.as_deref());
                 }
             }
 
             for field in &entry.fields {
-                if field.ty == Some(rbw::api::FieldType::Hidden) {
+                if field.ty == Some(frbw::api::FieldType::Hidden) {
                     insert(field.value.as_deref());
                 }
             }
@@ -133,13 +133,13 @@ impl State {
         self.master_password_reprompt_initialized
     }
 
-    pub fn last_environment(&self) -> &rbw::protocol::Environment {
+    pub fn last_environment(&self) -> &frbw::protocol::Environment {
         &self.last_environment
     }
 
     pub fn set_last_environment(
         &mut self,
-        environment: rbw::protocol::Environment,
+        environment: frbw::protocol::Environment,
     ) {
         self.last_environment = environment;
     }

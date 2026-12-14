@@ -9,13 +9,13 @@ impl Sock {
     // specific kinds of std::io::Results differently
     pub fn connect() -> std::io::Result<Self> {
         Ok(Self(std::os::unix::net::UnixStream::connect(
-            rbw::dirs::socket_file(),
+            frbw::dirs::socket_file(),
         )?))
     }
 
     pub fn send(
         &mut self,
-        msg: &rbw::protocol::Request,
+        msg: &frbw::protocol::Request,
     ) -> anyhow::Result<()> {
         let Self(sock) = self;
         sock.write_all(
@@ -29,7 +29,7 @@ impl Sock {
         Ok(())
     }
 
-    pub fn recv(&mut self) -> anyhow::Result<rbw::protocol::Response> {
+    pub fn recv(&mut self) -> anyhow::Result<frbw::protocol::Response> {
         let Self(sock) = self;
         let mut buf = std::io::BufReader::new(sock);
         let mut line = String::new();

@@ -1,12 +1,12 @@
 [package]
-name = "rbw"
-version = "1.15.0"
+name = "frbw"
+version = "1.15.1"
 authors = ["Jesse Luehrs <doy@tozt.net>"]
 edition = "2021"
 rust-version = "1.82.0"
 
 description = "Unofficial Bitwarden CLI"
-repository = "https://github.com/doy/rbw"
+repository = "https://github.com/mi-skam/frbw"
 readme = "README.md"
 keywords = ["bitwarden"]
 categories = ["command-line-utilities", "cryptography"]
@@ -35,7 +35,7 @@ futures-channel = "0.3.31"
 futures-util = "0.3.31"
 hkdf = "0.12.4"
 hmac = { version = "0.12.1", features = ["std"] }
-humantime = "2.3.0"
+jiff = { version = "0.2.17", default-features = false, features = ["std"] }
 is-terminal = "0.4.17"
 libc = "0.2.178"
 log = "0.4.29"
@@ -119,33 +119,33 @@ depends = "pinentry"
 license-file = ["LICENSE"]
 assets = [
     [
-        "target/release/rbw",
+        "target/release/frbw",
         "usr/bin/",
         "755",
     ],
     [
-        "target/release/rbw-agent",
+        "target/release/frbw-agent",
         "usr/bin/",
         "755",
     ],
     [
         "target/release/completion/bash",
-        "usr/share/bash-completion/completions/rbw",
+        "usr/share/bash-completion/completions/frbw",
         "644",
     ],
     [
         "target/release/completion/zsh",
-        "usr/share/zsh/vendor-completions/_rbw",
+        "usr/share/zsh/vendor-completions/_frbw",
         "644",
     ],
     [
         "target/release/completion/fish",
-        "usr/share/fish/completions/rbw.fish",
+        "usr/share/fish/completions/frbw.fish",
         "644",
     ],
     [
         "README.md",
-        "usr/share/doc/rbw/README",
+        "usr/share/doc/frbw/README",
         "644",
     ],
 ]

@@ -3,29 +3,29 @@ use std::{io::Read as _, os::unix::ffi::OsStringExt as _};
 use anyhow::Context as _;
 
 pub fn register() -> anyhow::Result<()> {
-    simple_action(rbw::protocol::Action::Register)
+    simple_action(frbw::protocol::Action::Register)
 }
 
 pub fn login() -> anyhow::Result<()> {
-    simple_action(rbw::protocol::Action::Login)
+    simple_action(frbw::protocol::Action::Login)
 }
 
 pub fn unlock() -> anyhow::Result<()> {
-    simple_action(rbw::protocol::Action::Unlock)
+    simple_action(frbw::protocol::Action::Unlock)
 }
 
 pub fn unlocked() -> anyhow::Result<()> {
     match crate::sock::Sock::connect() {
         Ok(mut sock) => {
-            sock.send(&rbw::protocol::Request::new(
+            sock.send(&frbw::protocol::Request::new(
                 get_environment(),
-                rbw::protocol::Action::CheckLock,
+                frbw::protocol::Action::CheckLock,
             ))?;
 
             let res = sock.recv()?;
             match res {
-                rbw::protocol::Response::Ack => Ok(()),
-                rbw::protocol::Response::Error { error } => {
+                frbw::protocol::Response::Ack => Ok(()),
+                frbw::protocol::Response::Error { error } => {
                     Err(anyhow::anyhow!("{error}"))
                 }
                 _ => Err(anyhow::anyhow!("unexpected message: {res:?}")),
@@ -45,17 +45,17 @@ pub fn unlocked() -> anyhow::Result<()> {
 }
 
 pub fn sync() -> anyhow::Result<()> {
-    simple_action(rbw::protocol::Action::Sync)
+    simple_action(frbw::protocol::Action::Sync)
 }
 
 pub fn lock() -> anyhow::Result<()> {
-    simple_action(rbw::protocol::Action::Lock)
+    simple_action(frbw::protocol::Action::Lock)
 }
 
 pub fn quit() -> anyhow::Result<()> {
     match crate::sock::Sock::connect() {
         Ok(mut sock) => {
-            let pidfile = rbw::dirs::pid_file();
+            let pidfile = frbw::dirs::pid_file();
             let mut pid = String::new();
             std::fs::File::open(pidfile)?.read_to_string(&mut pid)?;
             let Some(pid) =
@@ -63,9 +63,9 @@ pub fn quit() -> anyhow::Result<()> {
             else {
                 anyhow::bail!("failed to read pid from pidfile");
             };
-            sock.send(&rbw::protocol::Request::new(
+            sock.send(&frbw::protocol::Request::new(
                 get_environment(),
-                rbw::protocol::Action::Quit,
+                frbw::protocol::Action::Quit,
             ))?;
             wait_for_exit(pid);
             Ok(())
@@ -86,9 +86,9 @@ pub fn decrypt(
     org_id: Option<&str>,
 ) -> anyhow::Result<String> {
     let mut sock = connect()?;
-    sock.send(&rbw::protocol::Request::new(
+    sock.send(&frbw::protocol::Request::new(
         get_environment(),
-        rbw::protocol::Action::Decrypt {
+        frbw::protocol::Action::Decrypt {
             cipherstring: cipherstring.to_string(),
             entry_key: entry_key.map(std::string::ToString::to_string),
             org_id: org_id.map(std::string::ToString::to_string),
@@ -97,8 +97,8 @@ pub fn decrypt(
 
     let res = sock.recv()?;
     match res {
-        rbw::protocol::Response::Decrypt { plaintext } => Ok(plaintext),
-        rbw::protocol::Response::Error { error } => {
+        frbw::protocol::Response::Decrypt { plaintext } => Ok(plaintext),
+        frbw::protocol::Response::Error { error } => {
             Err(anyhow::anyhow!("failed to decrypt: {error}"))
         }
         _ => Err(anyhow::anyhow!("unexpected message: {res:?}")),
@@ -111,9 +111,9 @@ pub fn encrypt(
     org_id: Option<&str>,
 ) -> anyhow::Result<String> {
     let mut sock = connect()?;
-    sock.send(&rbw::protocol::Request::new(
+    sock.send(&frbw::protocol::Request::new(
         get_environment(),
-        rbw::protocol::Action::Encrypt {
+        frbw::protocol::Action::Encrypt {
             plaintext: plaintext.to_string(),
             entry_key: entry_key.map(std::string::ToString::to_string),
             org_id: org_id.map(std::string::ToString::to_string),
@@ -122,8 +122,8 @@ pub fn encrypt(
 
     let res = sock.recv()?;
     match res {
-        rbw::protocol::Response::Encrypt { cipherstring } => Ok(cipherstring),
-        rbw::protocol::Response::Error { error } => {
+        frbw::protocol::Response::Encrypt { cipherstring } => Ok(cipherstring),
+        frbw::protocol::Response::Error { error } => {
             Err(anyhow::anyhow!("failed to encrypt: {error}"))
         }
         _ => Err(anyhow::anyhow!("unexpected message: {res:?}")),
@@ -131,37 +131,37 @@ pub fn encrypt(
 }
 
 pub fn clipboard_store(text: &str) -> anyhow::Result<()> {
-    simple_action(rbw::protocol::Action::ClipboardStore {
+    simple_action(frbw::protocol::Action::ClipboardStore {
         text: text.to_string(),
     })
 }
 
 pub fn version() -> anyhow::Result<u32> {
     let mut sock = connect()?;
-    sock.send(&rbw::protocol::Request::new(
+    sock.send(&frbw::protocol::Request::new(
         get_environment(),
-        rbw::protocol::Action::Version,
+        frbw::protocol::Action::Version,
     ))?;
 
     let res = sock.recv()?;
     match res {
-        rbw::protocol::Response::Version { version } => Ok(version),
-        rbw::protocol::Response::Error { error } => {
+        frbw::protocol::Response::Version { version } => Ok(version),
+        frbw::protocol::Response::Error { error } => {
             Err(anyhow::anyhow!("failed to get version: {error}"))
         }
         _ => Err(anyhow::anyhow!("unexpected message: {res:?}")),
     }
 }
 
-fn simple_action(action: rbw::protocol::Action) -> anyhow::Result<()> {
+fn simple_action(action: frbw::protocol::Action) -> anyhow::Result<()> {
     let mut sock = connect()?;
 
-    sock.send(&rbw::protocol::Request::new(get_environment(), action))?;
+    sock.send(&frbw::protocol::Request::new(get_environment(), action))?;
 
     let res = sock.recv()?;
     match res {
-        rbw::protocol::Response::Ack => Ok(()),
-        rbw::protocol::Response::Error { error } => {
+        frbw::protocol::Response::Ack => Ok(()),
+        frbw::protocol::Response::Error { error } => {
             Err(anyhow::anyhow!("{error}"))
         }
         _ => Err(anyhow::anyhow!("unexpected message: {res:?}")),
@@ -170,9 +170,9 @@ fn simple_action(action: rbw::protocol::Action) -> anyhow::Result<()> {
 
 fn connect() -> anyhow::Result<crate::sock::Sock> {
     crate::sock::Sock::connect().with_context(|| {
-        let log = rbw::dirs::agent_stderr_file();
+        let log = frbw::dirs::agent_stderr_file();
         format!(
-            "failed to connect to rbw-agent \
+            "failed to connect to frbw-agent \
             (this often means that the agent failed to start; \
             check {} for agent logs)",
             log.display()
@@ -189,8 +189,8 @@ fn wait_for_exit(pid: rustix::process::Pid) {
     }
 }
 
-fn get_environment() -> rbw::protocol::Environment {
-    let tty = std::env::var_os("RBW_TTY").or_else(|| {
+fn get_environment() -> frbw::protocol::Environment {
+    let tty = std::env::var_os("FRBW_TTY").or_else(|| {
         rustix::termios::ttyname(std::io::stdin(), vec![])
             .ok()
             .map(|p| std::ffi::OsString::from_vec(p.as_bytes().to_vec()))
@@ -198,8 +198,8 @@ fn get_environment() -> rbw::protocol::Environment {
 
     let env_vars = std::env::vars_os()
         .filter(|(var_name, _)| {
-            (*rbw::protocol::ENVIRONMENT_VARIABLES_OS).contains(var_name)
+            (*frbw::protocol::ENVIRONMENT_VARIABLES_OS).contains(var_name)
         })
         .collect();
-    rbw::protocol::Environment::new(tty, env_vars)
+    frbw::protocol::Environment::new(tty, env_vars)
 }

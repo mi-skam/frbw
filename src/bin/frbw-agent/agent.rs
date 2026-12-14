@@ -78,7 +78,7 @@ impl Agent {
                             // we can't do anything useful with a send
                             // failure; just log it instead of panicking
                             if let Err(send_err) = sock
-                                .send(&rbw::protocol::Response::Error {
+                                .send(&frbw::protocol::Response::Error {
                                     error: format!("{e:#}"),
                                 })
                                 .await
@@ -120,37 +120,37 @@ async fn handle_request(
     let req = match req {
         Ok(msg) => msg,
         Err(error) => {
-            sock.send(&rbw::protocol::Response::Error { error }).await?;
+            sock.send(&frbw::protocol::Response::Error { error }).await?;
             return Ok(());
         }
     };
     let (action, environment) = req.into_parts();
     let set_timeout = match &action {
-        rbw::protocol::Action::Register => {
+        frbw::protocol::Action::Register => {
             crate::actions::register(sock, &environment).await?;
             true
         }
-        rbw::protocol::Action::Login => {
+        frbw::protocol::Action::Login => {
             crate::actions::login(sock, state.clone(), &environment).await?;
             true
         }
-        rbw::protocol::Action::Unlock => {
+        frbw::protocol::Action::Unlock => {
             crate::actions::unlock(sock, state.clone(), &environment).await?;
             true
         }
-        rbw::protocol::Action::CheckLock => {
+        frbw::protocol::Action::CheckLock => {
             crate::actions::check_lock(sock, state.clone()).await?;
             false
         }
-        rbw::protocol::Action::Lock => {
+        frbw::protocol::Action::Lock => {
             crate::actions::lock(sock, state.clone()).await?;
             false
         }
-        rbw::protocol::Action::Sync => {
+        frbw::protocol::Action::Sync => {
             crate::actions::sync(Some(sock), state.clone()).await?;
             false
         }
-        rbw::protocol::Action::Decrypt {
+        frbw::protocol::Action::Decrypt {
             cipherstring,
             entry_key,
             org_id,
@@ -169,7 +169,7 @@ async fn handle_request(
             .await?;
             true
         }
-        rbw::protocol::Action::Encrypt {
+        frbw::protocol::Action::Encrypt {
             plaintext,
             entry_key,
             org_id,
@@ -184,13 +184,13 @@ async fn handle_request(
             .await?;
             true
         }
-        rbw::protocol::Action::ClipboardStore { text } => {
+        frbw::protocol::Action::ClipboardStore { text } => {
             crate::actions::clipboard_store(sock, state.clone(), text)
                 .await?;
             true
         }
-        rbw::protocol::Action::Quit => std::process::exit(0),
-        rbw::protocol::Action::Version => {
+        frbw::protocol::Action::Quit => std::process::exit(0),
+        frbw::protocol::Action::Version => {
             crate::actions::version(sock).await?;
             false
         }

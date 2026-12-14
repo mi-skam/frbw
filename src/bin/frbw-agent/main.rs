@@ -19,7 +19,7 @@ async fn tokio_main(
         startup_ack.ack()?;
     }
 
-    let config = rbw::config::Config::load()?;
+    let config = frbw::config::Config::load()?;
     let timeout_duration =
         std::time::Duration::from_secs(config.lock_timeout);
     let sync_timeout_duration =
@@ -41,7 +41,7 @@ async fn tokio_main(
             notifications_handler,
             master_password_reprompt: std::collections::HashSet::new(),
             master_password_reprompt_initialized: false,
-            last_environment: rbw::protocol::Environment::default(),
+            last_environment: frbw::protocol::Environment::default(),
             #[cfg(feature = "clipboard")]
             clipboard: arboard::Clipboard::new()
                 .inspect_err(|e| {
@@ -70,7 +70,7 @@ fn real_main() -> anyhow::Result<()> {
         .nth(1)
         .is_some_and(|arg| arg == "--no-daemonize");
 
-    rbw::dirs::make_all()?;
+    frbw::dirs::make_all()?;
 
     let startup_ack =
         daemon::daemonize(no_daemonize).context("failed to daemonize")?;

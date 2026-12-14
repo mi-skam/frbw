@@ -49,7 +49,7 @@ pub async fn getpin(
 
     let mut ncommands = 1;
     stdin
-        .write_all(b"SETTITLE rbw\n")
+        .write_all(b"SETTITLE frbw\n")
         .await
         .map_err(|source| Error::WriteStdin { source })?;
     ncommands += 1;

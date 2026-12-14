@@ -407,15 +407,15 @@ fn main() {
             diceware,
         } => {
             let ty = if no_symbols {
-                rbw::pwgen::Type::NoSymbols
+                frbw::pwgen::Type::NoSymbols
             } else if only_numbers {
-                rbw::pwgen::Type::Numbers
+                frbw::pwgen::Type::Numbers
             } else if nonconfusables {
-                rbw::pwgen::Type::NonConfusables
+                frbw::pwgen::Type::NonConfusables
             } else if diceware {
-                rbw::pwgen::Type::Diceware
+                frbw::pwgen::Type::Diceware
             } else {
-                rbw::pwgen::Type::AllChars
+                frbw::pwgen::Type::AllChars
             };
             commands::generate(
                 name.as_deref(),
@@ -457,34 +457,34 @@ fn main() {
                     clap_complete::generate(
                         clap_complete::Shell::Bash,
                         &mut Opt::command(),
-                        "rbw",
+                        "frbw",
                         &mut std::io::stdout(),
                     );
-                    println!("{}", include_str!("completion/rbw.bash"));
+                    println!("{}", include_str!("completion/frbw.bash"));
                 }
                 CompletionShell::Fish => {
                     clap_complete::generate(
                         clap_complete::Shell::Fish,
                         &mut Opt::command(),
-                        "rbw",
+                        "frbw",
                         &mut std::io::stdout(),
                     );
-                    println!("{}", include_str!("completion/rbw.fish"));
+                    println!("{}", include_str!("completion/frbw.fish"));
                 }
                 CompletionShell::Zsh => {
                     clap_complete::generate(
                         clap_complete::Shell::Zsh,
                         &mut Opt::command(),
-                        "rbw",
+                        "frbw",
                         &mut std::io::stdout(),
                     );
-                    println!("{}", include_str!("completion/rbw.zsh"));
+                    println!("{}", include_str!("completion/frbw.zsh"));
                 }
                 CompletionShell::Powershell => {
                     clap_complete::generate(
                         clap_complete::Shell::PowerShell,
                         &mut Opt::command(),
-                        "rbw",
+                        "frbw",
                         &mut std::io::stdout(),
                     );
                 }
@@ -492,7 +492,7 @@ fn main() {
                     clap_complete::generate(
                         clap_complete::Shell::Elvish,
                         &mut Opt::command(),
-                        "rbw",
+                        "frbw",
                         &mut std::io::stdout(),
                     );
                 }
@@ -500,7 +500,7 @@ fn main() {
                     clap_complete::generate(
                         clap_complete_nushell::Nushell,
                         &mut Opt::command(),
-                        "rbw",
+                        "frbw",
                         &mut std::io::stdout(),
                     );
                 }
@@ -508,7 +508,7 @@ fn main() {
                     clap_complete::generate(
                         clap_complete_fig::Fig,
                         &mut Opt::command(),
-                        "rbw",
+                        "frbw",
                         &mut std::io::stdout(),
                     );
                 }
@@ -516,7 +516,7 @@ fn main() {
             Ok(())
         }
     }
-    .with_context(|| format!("rbw {subcommand_name}"));
+    .with_context(|| format!("frbw {subcommand_name}"));
 
     if let Err(e) = res {
         eprintln!("{e:#}");

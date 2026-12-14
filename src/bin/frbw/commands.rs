@@ -7,14 +7,14 @@ use anyhow::Context as _;
 const TOTP_DEFAULT_STEP: u64 = 30;
 
 const MISSING_CONFIG_HELP: &str =
-    "Before using rbw, you must configure the email address you would like to \
+    "Before using frbw, you must configure the email address you would like to \
     use to log in to the server by running:\n\n    \
-        rbw config set email <email>\n\n\
+        frbw config set email <email>\n\n\
     Additionally, if you are using a self-hosted installation, you should \
     run:\n\n    \
-        rbw config set base_url <url>\n\n\
+        frbw config set base_url <url>\n\n\
     and, if your server has a non-default identity url:\n\n    \
-        rbw config set identity_url <url>\n";
+        frbw config set identity_url <url>\n";
 
 #[derive(Debug, Clone)]
 pub enum Needle {
@@ -198,7 +198,7 @@ struct DecryptedSearchCipher {
     folder: Option<String>,
     name: String,
     user: Option<String>,
-    uris: Vec<(String, Option<rbw::api::UriMatchType>)>,
+    uris: Vec<(String, Option<frbw::api::UriMatchType>)>,
     fields: Vec<String>,
     notes: Option<String>,
 }
@@ -1069,12 +1069,12 @@ struct DecryptedField {
     name: Option<String>,
     value: Option<String>,
     #[serde(serialize_with = "serialize_field_type", rename = "type")]
-    ty: Option<rbw::api::FieldType>,
+    ty: Option<frbw::api::FieldType>,
 }
 
 #[allow(clippy::trivially_copy_pass_by_ref, clippy::ref_option)]
 fn serialize_field_type<S>(
-    ty: &Option<rbw::api::FieldType>,
+    ty: &Option<frbw::api::FieldType>,
     serializer: S,
 ) -> Result<S::Ok, S::Error>
 where
@@ -1083,10 +1083,10 @@ where
     match ty {
         Some(ty) => {
             let s = match ty {
-                rbw::api::FieldType::Text => "text",
-                rbw::api::FieldType::Hidden => "hidden",
-                rbw::api::FieldType::Boolean => "boolean",
-                rbw::api::FieldType::Linked => "linked",
+                frbw::api::FieldType::Text => "text",
+                frbw::api::FieldType::Hidden => "hidden",
+                frbw::api::FieldType::Boolean => "boolean",
+                frbw::api::FieldType::Linked => "linked",
             };
             serializer.serialize_some(&Some(s))
         }
@@ -1105,16 +1105,16 @@ struct DecryptedHistoryEntry {
 #[cfg_attr(test, derive(Eq, PartialEq))]
 struct DecryptedUri {
     uri: String,
-    match_type: Option<rbw::api::UriMatchType>,
+    match_type: Option<frbw::api::UriMatchType>,
 }
 
 fn matches_url(
     url: &str,
-    match_type: Option<rbw::api::UriMatchType>,
+    match_type: Option<frbw::api::UriMatchType>,
     given_url: &url::Url,
 ) -> bool {
-    match match_type.unwrap_or(rbw::api::UriMatchType::Domain) {
-        rbw::api::UriMatchType::Domain => {
+    match match_type.unwrap_or(frbw::api::UriMatchType::Domain) {
+        frbw::api::UriMatchType::Domain => {
             let Some(given_host_port) = host_port(given_url) else {
                 return false;
             };
@@ -1132,7 +1132,7 @@ fn matches_url(
             url == given_host_port
                 || given_host_port.ends_with(&format!(".{url}"))
         }
-        rbw::api::UriMatchType::Host => {
+        frbw::api::UriMatchType::Host => {
             let Some(given_host_port) = host_port(given_url) else {
                 return false;
             };
@@ -1147,10 +1147,10 @@ fn matches_url(
             }
             url == given_host_port
         }
-        rbw::api::UriMatchType::StartsWith => {
+        frbw::api::UriMatchType::StartsWith => {
             given_url.to_string().starts_with(url)
         }
-        rbw::api::UriMatchType::Exact => {
+        frbw::api::UriMatchType::Exact => {
             if given_url.path() == "/" {
                 given_url.to_string().trim_end_matches('/')
                     == url.trim_end_matches('/')
@@ -1158,13 +1158,13 @@ fn matches_url(
                 given_url.to_string() == url
             }
         }
-        rbw::api::UriMatchType::RegularExpression => {
+        frbw::api::UriMatchType::RegularExpression => {
             let Ok(rx) = regex::Regex::new(url) else {
                 return false;
             };
             rx.is_match(given_url.as_ref())
         }
-        rbw::api::UriMatchType::Never => false,
+        frbw::api::UriMatchType::Never => false,
     }
 }
 
@@ -1228,7 +1228,7 @@ const HELP_NOTES: &str = r"
 ";
 
 pub fn config_show() -> anyhow::Result<()> {
-    let config = rbw::config::Config::load()?;
+    let config = frbw::config::Config::load()?;
     serde_json::to_writer_pretty(std::io::stdout(), &config)
         .context("failed to write config to stdout")?;
     println!();
@@ -1237,8 +1237,8 @@ pub fn config_show() -> anyhow::Result<()> {
 }
 
 pub fn config_set(key: &str, value: &str) -> anyhow::Result<()> {
-    let mut config = rbw::config::Config::load()
-        .unwrap_or_else(|_| rbw::config::Config::new());
+    let mut config = frbw::config::Config::load()
+        .unwrap_or_else(|_| frbw::config::Config::new());
     match key {
         "email" => config.email = Some(value.to_string()),
         "sso_id" => config.sso_id = Some(value.to_string()),
@@ -1275,7 +1275,7 @@ pub fn config_set(key: &str, value: &str) -> anyhow::Result<()> {
 
     // drop in-memory keys, since they will be different if the email or url
     // changed. not using lock() because we don't want to require the agent to
-    // be running (since this may be the user running `rbw config set
+    // be running (since this may be the user running `frbw config set
     // base_url` as the first operation), and stop_agent() already handles the
     // agent not running case gracefully.
     stop_agent()?;
@@ -1284,8 +1284,8 @@ pub fn config_set(key: &str, value: &str) -> anyhow::Result<()> {
 }
 
 pub fn config_unset(key: &str) -> anyhow::Result<()> {
-    let mut config = rbw::config::Config::load()
-        .unwrap_or_else(|_| rbw::config::Config::new());
+    let mut config = frbw::config::Config::load()
+        .unwrap_or_else(|_| frbw::config::Config::new());
     match key {
         "email" => config.email = None,
         "sso_id" => config.sso_id = None,
@@ -1295,16 +1295,16 @@ pub fn config_unset(key: &str) -> anyhow::Result<()> {
         "notifications_url" => config.notifications_url = None,
         "client_cert_path" => config.client_cert_path = None,
         "lock_timeout" => {
-            config.lock_timeout = rbw::config::default_lock_timeout();
+            config.lock_timeout = frbw::config::default_lock_timeout();
         }
-        "pinentry" => config.pinentry = rbw::config::default_pinentry(),
+        "pinentry" => config.pinentry = frbw::config::default_pinentry(),
         _ => return Err(anyhow::anyhow!("invalid config key: {key}")),
     }
     config.save()?;
 
     // drop in-memory keys, since they will be different if the email or url
     // changed. not using lock() because we don't want to require the agent to
-    // be running (since this may be the user running `rbw config set
+    // be running (since this may be the user running `frbw config set
     // base_url` as the first operation), and stop_agent() already handles the
     // agent not running case gracefully.
     stop_agent()?;
@@ -1342,7 +1342,7 @@ pub fn unlock() -> anyhow::Result<()> {
 }
 
 pub fn unlocked() -> anyhow::Result<()> {
-    // not ensure_agent, because we don't want `rbw unlocked` to start the
+    // not ensure_agent, because we don't want `frbw unlocked` to start the
     // agent if it's not running
     let _ = check_agent_version();
     crate::actions::unlocked()?;
@@ -1557,7 +1557,7 @@ pub fn code(
 pub fn add(
     name: &str,
     username: Option<&str>,
-    uris: &[(String, Option<rbw::api::UriMatchType>)],
+    uris: &[(String, Option<frbw::api::UriMatchType>)],
     folder: Option<&str>,
 ) -> anyhow::Result<()> {
     unlock()?;
@@ -1580,7 +1580,7 @@ pub fn add(
         .map(|username| crate::actions::encrypt(username, None, None))
         .transpose()?;
 
-    let contents = rbw::edit::edit("", HELP_PW)?;
+    let contents = frbw::edit::edit("", HELP_PW)?;
 
     let (password, notes) = parse_editor(&contents);
     let password = password
@@ -1592,7 +1592,7 @@ pub fn add(
     let uris: Vec<_> = uris
         .iter()
         .map(|uri| {
-            Ok(rbw::db::Uri {
+            Ok(frbw::db::Uri {
                 uri: crate::actions::encrypt(&uri.0, None, None)?,
                 match_type: uri.1,
             })
@@ -1602,7 +1602,7 @@ pub fn add(
     let mut folder_id = None;
     if let Some(folder_name) = folder {
         let (tokens, folders) =
-            rbw::actions::list_folders(&access_token, &refresh_token)?;
+            frbw::actions::list_folders(&access_token, &refresh_token)?;
         if let Some(tokens) = tokens {
             access_token = tokens.access_token;
             db.access_token = Some(access_token.clone());
@@ -1627,7 +1627,7 @@ pub fn add(
             }
         }
         if folder_id.is_none() {
-            let (tokens, id) = rbw::actions::create_folder(
+            let (tokens, id) = frbw::actions::create_folder(
                 &access_token,
                 &refresh_token,
                 &crate::actions::encrypt(folder_name, None, None)?,
@@ -1645,12 +1645,12 @@ pub fn add(
         }
     }
 
-    let (tokens, result) = rbw::actions::add(
+    let (tokens, result) = frbw::actions::add(
         &access_token,
         &refresh_token,
         &user_id,
         &name,
-        &rbw::db::EntryData::Login {
+        &frbw::db::EntryData::Login {
             username,
             password,
             uris,
@@ -1676,12 +1676,12 @@ pub fn add(
 pub fn generate(
     name: Option<&str>,
     username: Option<&str>,
-    uris: &[(String, Option<rbw::api::UriMatchType>)],
+    uris: &[(String, Option<frbw::api::UriMatchType>)],
     folder: Option<&str>,
     len: usize,
-    ty: rbw::pwgen::Type,
+    ty: frbw::pwgen::Type,
 ) -> anyhow::Result<()> {
-    let password = rbw::pwgen::pwgen(ty, len);
+    let password = frbw::pwgen::pwgen(ty, len);
     println!("{password}");
 
     if let Some(name) = name {
@@ -1708,7 +1708,7 @@ pub fn generate(
         let uris: Vec<_> = uris
             .iter()
             .map(|uri| {
-                Ok(rbw::db::Uri {
+                Ok(frbw::db::Uri {
                     uri: crate::actions::encrypt(&uri.0, None, None)?,
                     match_type: uri.1,
                 })
@@ -1718,7 +1718,7 @@ pub fn generate(
         let mut folder_id = None;
         if let Some(folder_name) = folder {
             let (tokens, folders) =
-                rbw::actions::list_folders(&access_token, &refresh_token)?;
+                frbw::actions::list_folders(&access_token, &refresh_token)?;
             if let Some(tokens) = tokens {
                 access_token = tokens.access_token;
                 db.access_token = Some(access_token.clone());
@@ -1743,7 +1743,7 @@ pub fn generate(
                 }
             }
             if folder_id.is_none() {
-                let (tokens, id) = rbw::actions::create_folder(
+                let (tokens, id) = frbw::actions::create_folder(
                     &access_token,
                     &refresh_token,
                     &crate::actions::encrypt(folder_name, None, None)?,
@@ -1761,12 +1761,12 @@ pub fn generate(
             }
         }
 
-        let (tokens, result) = rbw::actions::add(
+        let (tokens, result) = frbw::actions::add(
             &access_token,
             &refresh_token,
             &user_id,
             &name,
-            &rbw::db::EntryData::Login {
+            &frbw::db::EntryData::Login {
                 username,
                 password: Some(password),
                 uris,
@@ -1826,7 +1826,7 @@ pub fn edit(
                 write!(contents, "\n{notes}\n").unwrap();
             }
 
-            let contents = rbw::edit::edit(&contents, HELP_PW)?;
+            let contents = frbw::edit::edit(&contents, HELP_PW)?;
 
             let (password, notes) = parse_editor(&contents);
             let password = password
@@ -1848,7 +1848,7 @@ pub fn edit(
                 })
                 .transpose()?;
             let mut history = entry.history.clone();
-            let rbw::db::EntryData::Login {
+            let frbw::db::EntryData::Login {
                 username: entry_username,
                 password: entry_password,
                 uris: entry_uris,
@@ -1859,19 +1859,17 @@ pub fn edit(
             };
 
             if let Some(prev_password) = entry_password.clone() {
-                let new_history_entry = rbw::db::HistoryEntry {
+                let new_history_entry = frbw::db::HistoryEntry {
                     last_used_date: format!(
                         "{}",
-                        humantime::format_rfc3339(
-                            std::time::SystemTime::now()
-                        )
+                        jiff::Timestamp::now()
                     ),
                     password: prev_password,
                 };
                 history.insert(0, new_history_entry);
             }
 
-            let data = rbw::db::EntryData::Login {
+            let data = frbw::db::EntryData::Login {
                 username: entry_username.clone(),
                 password,
                 uris: entry_uris.clone(),
@@ -1880,13 +1878,13 @@ pub fn edit(
             (data, entry.fields, notes, history)
         }
         DecryptedData::SecureNote => {
-            let data = rbw::db::EntryData::SecureNote {};
+            let data = frbw::db::EntryData::SecureNote {};
 
             let editor_content = decrypted.notes.map_or_else(
                 || "\n".to_string(),
                 |notes| format!("{notes}\n"),
             );
-            let contents = rbw::edit::edit(&editor_content, HELP_NOTES)?;
+            let contents = frbw::edit::edit(&editor_content, HELP_NOTES)?;
 
             // prepend blank line to be parsed as pw by `parse_editor`
             let (_, notes) = parse_editor(&format!("\n{contents}\n"));
@@ -1910,7 +1908,7 @@ pub fn edit(
         }
     };
 
-    let (tokens, result) = rbw::actions::edit(
+    let (tokens, result) = frbw::actions::edit(
         access_token,
         refresh_token,
         &user_id,
@@ -1959,7 +1957,7 @@ pub fn remove(
         .with_context(|| format!("couldn't find entry for '{desc}'"))?;
 
     let (tokens, result) =
-        rbw::actions::remove(access_token, refresh_token, &entry.id)?;
+        frbw::actions::remove(access_token, refresh_token, &entry.id)?;
     if let Some(tokens) = tokens {
         db.access_token = Some(tokens.access_token);
         if let Some(refresh_token) = tokens.refresh_token {
@@ -2031,18 +2029,18 @@ fn ensure_agent() -> anyhow::Result<()> {
 }
 
 fn run_agent() -> anyhow::Result<()> {
-    let agent_path = std::env::var_os("RBW_AGENT");
+    let agent_path = std::env::var_os("FRBW_AGENT");
     let agent_path = agent_path
         .as_deref()
-        .unwrap_or_else(|| std::ffi::OsStr::from_bytes(b"rbw-agent"));
+        .unwrap_or_else(|| std::ffi::OsStr::from_bytes(b"frbw-agent"));
     let status = std::process::Command::new(agent_path)
         .status()
-        .context("failed to run rbw-agent")?;
+        .context("failed to run frbw-agent")?;
     if !status.success() {
         if let Some(code) = status.code() {
             if code != 23 {
                 return Err(anyhow::anyhow!(
-                    "failed to run rbw-agent: {status}"
+                    "failed to run frbw-agent: {status}"
                 ));
             }
         }
@@ -2052,14 +2050,14 @@ fn run_agent() -> anyhow::Result<()> {
 }
 
 fn check_config() -> anyhow::Result<()> {
-    rbw::config::Config::validate().map_err(|e| {
+    frbw::config::Config::validate().map_err(|e| {
         log::error!("{MISSING_CONFIG_HELP}");
         anyhow::Error::new(e)
     })
 }
 
 fn check_agent_version() -> anyhow::Result<()> {
-    let client_version = rbw::protocol::VERSION;
+    let client_version = frbw::protocol::VERSION;
     let agent_version = version_or_quit()?;
     if agent_version != client_version {
         crate::actions::quit()?;
@@ -2077,12 +2075,12 @@ fn version_or_quit() -> anyhow::Result<u32> {
 }
 
 fn find_entry(
-    db: &rbw::db::Db,
+    db: &frbw::db::Db,
     mut needle: Needle,
     username: Option<&str>,
     folder: Option<&str>,
     ignore_case: bool,
-) -> anyhow::Result<(rbw::db::Entry, DecryptedCipher)> {
+) -> anyhow::Result<(frbw::db::Entry, DecryptedCipher)> {
     if let Needle::Uuid(uuid, s) = needle {
         for cipher in &db.entries {
             if uuid::Uuid::parse_str(&cipher.id) == Ok(uuid) {
@@ -2092,7 +2090,7 @@ fn find_entry(
         needle = Needle::Name(s);
     }
 
-    let ciphers: Vec<(rbw::db::Entry, DecryptedSearchCipher)> = db
+    let ciphers: Vec<(frbw::db::Entry, DecryptedSearchCipher)> = db
         .entries
         .iter()
         .map(|entry| {
@@ -2107,13 +2105,13 @@ fn find_entry(
 }
 
 fn find_entry_raw(
-    entries: &[(rbw::db::Entry, DecryptedSearchCipher)],
+    entries: &[(frbw::db::Entry, DecryptedSearchCipher)],
     needle: &Needle,
     username: Option<&str>,
     folder: Option<&str>,
     ignore_case: bool,
-) -> anyhow::Result<(rbw::db::Entry, DecryptedSearchCipher)> {
-    let mut matches: Vec<(rbw::db::Entry, DecryptedSearchCipher)> = vec![];
+) -> anyhow::Result<(frbw::db::Entry, DecryptedSearchCipher)> {
+    let mut matches: Vec<(frbw::db::Entry, DecryptedSearchCipher)> = vec![];
 
     let find_matches = |strict_username, strict_folder, exact| {
         entries
@@ -2189,7 +2187,7 @@ fn decrypt_field(
 }
 
 fn decrypt_list_cipher(
-    entry: &rbw::db::Entry,
+    entry: &frbw::db::Entry,
     fields: &[ListField],
 ) -> anyhow::Result<DecryptedListCipher> {
     let id = entry.id.clone();
@@ -2204,7 +2202,7 @@ fn decrypt_list_cipher(
     };
     let user = if fields.contains(&ListField::User) {
         match &entry.data {
-            rbw::db::EntryData::Login { username, .. } => decrypt_field(
+            frbw::db::EntryData::Login { username, .. } => decrypt_field(
                 Field::Username,
                 username.as_deref(),
                 entry.key.as_deref(),
@@ -2228,7 +2226,7 @@ fn decrypt_list_cipher(
     };
     let uris = if fields.contains(&ListField::Uri) {
         match &entry.data {
-            rbw::db::EntryData::Login { uris, .. } => Some(
+            frbw::db::EntryData::Login { uris, .. } => Some(
                 uris.iter()
                     .filter_map(|s| {
                         decrypt_field(
@@ -2248,11 +2246,11 @@ fn decrypt_list_cipher(
     let entry_type = fields
         .contains(&ListField::EntryType)
         .then_some(match &entry.data {
-            rbw::db::EntryData::Login { .. } => "Login",
-            rbw::db::EntryData::Identity { .. } => "Identity",
-            rbw::db::EntryData::SshKey { .. } => "SSH Key",
-            rbw::db::EntryData::SecureNote => "Note",
-            rbw::db::EntryData::Card { .. } => "Card",
+            frbw::db::EntryData::Login { .. } => "Login",
+            frbw::db::EntryData::Identity { .. } => "Identity",
+            frbw::db::EntryData::SshKey { .. } => "SSH Key",
+            frbw::db::EntryData::SecureNote => "Note",
+            frbw::db::EntryData::Card { .. } => "Card",
         })
         .map(str::to_string);
 
@@ -2267,7 +2265,7 @@ fn decrypt_list_cipher(
 }
 
 fn decrypt_search_cipher(
-    entry: &rbw::db::Entry,
+    entry: &frbw::db::Entry,
 ) -> anyhow::Result<DecryptedSearchCipher> {
     let id = entry.id.clone();
     let name = crate::actions::decrypt(
@@ -2276,7 +2274,7 @@ fn decrypt_search_cipher(
         entry.org_id.as_deref(),
     )?;
     let user = match &entry.data {
-        rbw::db::EntryData::Login { username, .. } => decrypt_field(
+        frbw::db::EntryData::Login { username, .. } => decrypt_field(
             Field::Username,
             username.as_deref(),
             entry.key.as_deref(),
@@ -2302,7 +2300,7 @@ fn decrypt_search_cipher(
             )
         })
         .transpose();
-    let uris = if let rbw::db::EntryData::Login { uris, .. } = &entry.data {
+    let uris = if let frbw::db::EntryData::Login { uris, .. } = &entry.data {
         uris.iter()
             .filter_map(|s| {
                 decrypt_field(
@@ -2321,7 +2319,7 @@ fn decrypt_search_cipher(
         .fields
         .iter()
         .filter_map(|field| {
-            if field.ty == Some(rbw::api::FieldType::Hidden) {
+            if field.ty == Some(frbw::api::FieldType::Hidden) {
                 None
             } else {
                 field.value.as_ref()
@@ -2343,11 +2341,11 @@ fn decrypt_search_cipher(
         }
     };
     let entry_type = (match &entry.data {
-        rbw::db::EntryData::Login { .. } => "Login",
-        rbw::db::EntryData::Identity { .. } => "Identity",
-        rbw::db::EntryData::SshKey { .. } => "SSH Key",
-        rbw::db::EntryData::SecureNote => "Note",
-        rbw::db::EntryData::Card { .. } => "Card",
+        frbw::db::EntryData::Login { .. } => "Login",
+        frbw::db::EntryData::Identity { .. } => "Identity",
+        frbw::db::EntryData::SshKey { .. } => "SSH Key",
+        frbw::db::EntryData::SecureNote => "Note",
+        frbw::db::EntryData::Card { .. } => "Card",
     })
     .to_string();
 
@@ -2363,7 +2361,7 @@ fn decrypt_search_cipher(
     })
 }
 
-fn decrypt_cipher(entry: &rbw::db::Entry) -> anyhow::Result<DecryptedCipher> {
+fn decrypt_cipher(entry: &frbw::db::Entry) -> anyhow::Result<DecryptedCipher> {
     // folder name should always be decrypted with the local key because
     // folders are local to a specific user's vault, not the organization
     let folder = entry
@@ -2443,7 +2441,7 @@ fn decrypt_cipher(entry: &rbw::db::Entry) -> anyhow::Result<DecryptedCipher> {
         .collect::<anyhow::Result<_>>()?;
 
     let data = match &entry.data {
-        rbw::db::EntryData::Login {
+        frbw::db::EntryData::Login {
             username,
             password,
             totp,
@@ -2483,7 +2481,7 @@ fn decrypt_cipher(entry: &rbw::db::Entry) -> anyhow::Result<DecryptedCipher> {
                 })
                 .collect(),
         },
-        rbw::db::EntryData::Card {
+        frbw::db::EntryData::Card {
             cardholder_name,
             number,
             brand,
@@ -2528,7 +2526,7 @@ fn decrypt_cipher(entry: &rbw::db::Entry) -> anyhow::Result<DecryptedCipher> {
                 entry.org_id.as_deref(),
             ),
         },
-        rbw::db::EntryData::Identity {
+        frbw::db::EntryData::Identity {
             title,
             first_name,
             middle_name,
@@ -2650,8 +2648,8 @@ fn decrypt_cipher(entry: &rbw::db::Entry) -> anyhow::Result<DecryptedCipher> {
                 entry.org_id.as_deref(),
             ),
         },
-        rbw::db::EntryData::SecureNote => DecryptedData::SecureNote {},
-        rbw::db::EntryData::SshKey {
+        frbw::db::EntryData::SecureNote => DecryptedData::SecureNote {},
+        frbw::db::EntryData::SshKey {
             public_key,
             fingerprint,
             private_key,
@@ -2713,26 +2711,26 @@ fn parse_editor(contents: &str) -> (Option<String>, Option<String>) {
     (password, notes)
 }
 
-fn user_id(db: &rbw::db::Db) -> anyhow::Result<&str> {
+fn user_id(db: &frbw::db::Db) -> anyhow::Result<&str> {
     db.user_id.as_deref().with_context(|| {
-        "user id is missing from the db, please run `rbw sync` first"
+        "user id is missing from the db, please run `frbw sync` first"
             .to_string()
     })
 }
 
-fn load_db() -> anyhow::Result<rbw::db::Db> {
-    let config = rbw::config::Config::load()?;
+fn load_db() -> anyhow::Result<frbw::db::Db> {
+    let config = frbw::config::Config::load()?;
     config.email.as_ref().map_or_else(
         || Err(anyhow::anyhow!("failed to find email address in config")),
         |email| {
-            rbw::db::Db::load(&config.server_name(), email)
+            frbw::db::Db::load(&config.server_name(), email)
                 .map_err(anyhow::Error::new)
         },
     )
 }
 
-fn save_db(db: &rbw::db::Db) -> anyhow::Result<()> {
-    let config = rbw::config::Config::load()?;
+fn save_db(db: &frbw::db::Db) -> anyhow::Result<()> {
+    let config = frbw::config::Config::load()?;
     config.email.as_ref().map_or_else(
         || Err(anyhow::anyhow!("failed to find email address in config")),
         |email| {
@@ -2743,11 +2741,11 @@ fn save_db(db: &rbw::db::Db) -> anyhow::Result<()> {
 }
 
 fn remove_db() -> anyhow::Result<()> {
-    let config = rbw::config::Config::load()?;
+    let config = frbw::config::Config::load()?;
     config.email.as_ref().map_or_else(
         || Err(anyhow::anyhow!("failed to find email address in config")),
         |email| {
-            rbw::db::Db::remove(&config.server_name(), email)
+            frbw::db::Db::remove(&config.server_name(), email)
                 .map_err(anyhow::Error::new)
         },
     )
@@ -3311,7 +3309,7 @@ mod test {
                 "one",
                 None,
                 None,
-                &[("https://one.com/", Some(rbw::api::UriMatchType::Domain))],
+                &[("https://one.com/", Some(frbw::api::UriMatchType::Domain))],
             ),
             make_entry(
                 "two",
@@ -3319,7 +3317,7 @@ mod test {
                 None,
                 &[(
                     "https://two.com/login",
-                    Some(rbw::api::UriMatchType::Domain),
+                    Some(frbw::api::UriMatchType::Domain),
                 )],
             ),
             make_entry(
@@ -3328,14 +3326,14 @@ mod test {
                 None,
                 &[(
                     "https://login.three.com/",
-                    Some(rbw::api::UriMatchType::Domain),
+                    Some(frbw::api::UriMatchType::Domain),
                 )],
             ),
             make_entry(
                 "four",
                 None,
                 None,
-                &[("four.com", Some(rbw::api::UriMatchType::Domain))],
+                &[("four.com", Some(frbw::api::UriMatchType::Domain))],
             ),
             make_entry(
                 "five",
@@ -3343,14 +3341,14 @@ mod test {
                 None,
                 &[(
                     "https://five.com:8080/",
-                    Some(rbw::api::UriMatchType::Domain),
+                    Some(frbw::api::UriMatchType::Domain),
                 )],
             ),
             make_entry(
                 "six",
                 None,
                 None,
-                &[("six.com:8080", Some(rbw::api::UriMatchType::Domain))],
+                &[("six.com:8080", Some(frbw::api::UriMatchType::Domain))],
             ),
             make_entry(
                 "seven",
@@ -3358,7 +3356,7 @@ mod test {
                 None,
                 &[(
                     "192.168.0.128:8080",
-                    Some(rbw::api::UriMatchType::Domain),
+                    Some(frbw::api::UriMatchType::Domain),
                 )],
             ),
         ];
@@ -3475,7 +3473,7 @@ mod test {
                 "one",
                 None,
                 None,
-                &[("https://one.com/", Some(rbw::api::UriMatchType::Host))],
+                &[("https://one.com/", Some(frbw::api::UriMatchType::Host))],
             ),
             make_entry(
                 "two",
@@ -3483,7 +3481,7 @@ mod test {
                 None,
                 &[(
                     "https://two.com/login",
-                    Some(rbw::api::UriMatchType::Host),
+                    Some(frbw::api::UriMatchType::Host),
                 )],
             ),
             make_entry(
@@ -3492,14 +3490,14 @@ mod test {
                 None,
                 &[(
                     "https://login.three.com/",
-                    Some(rbw::api::UriMatchType::Host),
+                    Some(frbw::api::UriMatchType::Host),
                 )],
             ),
             make_entry(
                 "four",
                 None,
                 None,
-                &[("four.com", Some(rbw::api::UriMatchType::Host))],
+                &[("four.com", Some(frbw::api::UriMatchType::Host))],
             ),
             make_entry(
                 "five",
@@ -3507,20 +3505,20 @@ mod test {
                 None,
                 &[(
                     "https://five.com:8080/",
-                    Some(rbw::api::UriMatchType::Host),
+                    Some(frbw::api::UriMatchType::Host),
                 )],
             ),
             make_entry(
                 "six",
                 None,
                 None,
-                &[("six.com:8080", Some(rbw::api::UriMatchType::Host))],
+                &[("six.com:8080", Some(frbw::api::UriMatchType::Host))],
             ),
             make_entry(
                 "seven",
                 None,
                 None,
-                &[("192.168.0.128:8080", Some(rbw::api::UriMatchType::Host))],
+                &[("192.168.0.128:8080", Some(frbw::api::UriMatchType::Host))],
             ),
         ];
 
@@ -3631,7 +3629,7 @@ mod test {
                 None,
                 &[(
                     "https://one.com/",
-                    Some(rbw::api::UriMatchType::StartsWith),
+                    Some(frbw::api::UriMatchType::StartsWith),
                 )],
             ),
             make_entry(
@@ -3640,7 +3638,7 @@ mod test {
                 None,
                 &[(
                     "https://two.com/login",
-                    Some(rbw::api::UriMatchType::StartsWith),
+                    Some(frbw::api::UriMatchType::StartsWith),
                 )],
             ),
             make_entry(
@@ -3649,7 +3647,7 @@ mod test {
                 None,
                 &[(
                     "https://login.three.com/",
-                    Some(rbw::api::UriMatchType::StartsWith),
+                    Some(frbw::api::UriMatchType::StartsWith),
                 )],
             ),
         ];
@@ -3728,7 +3726,7 @@ mod test {
                 "one",
                 None,
                 None,
-                &[("https://one.com/", Some(rbw::api::UriMatchType::Exact))],
+                &[("https://one.com/", Some(frbw::api::UriMatchType::Exact))],
             ),
             make_entry(
                 "two",
@@ -3736,7 +3734,7 @@ mod test {
                 None,
                 &[(
                     "https://two.com/login",
-                    Some(rbw::api::UriMatchType::Exact),
+                    Some(frbw::api::UriMatchType::Exact),
                 )],
             ),
             make_entry(
@@ -3745,14 +3743,14 @@ mod test {
                 None,
                 &[(
                     "https://login.three.com/",
-                    Some(rbw::api::UriMatchType::Exact),
+                    Some(frbw::api::UriMatchType::Exact),
                 )],
             ),
             make_entry(
                 "four",
                 None,
                 None,
-                &[("https://four.com", Some(rbw::api::UriMatchType::Exact))],
+                &[("https://four.com", Some(frbw::api::UriMatchType::Exact))],
             ),
         ];
 
@@ -3851,7 +3849,7 @@ mod test {
                 None,
                 &[(
                     r"^https://one\.com/$",
-                    Some(rbw::api::UriMatchType::RegularExpression),
+                    Some(frbw::api::UriMatchType::RegularExpression),
                 )],
             ),
             make_entry(
@@ -3860,7 +3858,7 @@ mod test {
                 None,
                 &[(
                     r"^https://two\.com/(login|start)",
-                    Some(rbw::api::UriMatchType::RegularExpression),
+                    Some(frbw::api::UriMatchType::RegularExpression),
                 )],
             ),
             make_entry(
@@ -3869,7 +3867,7 @@ mod test {
                 None,
                 &[(
                     r"^https://(login\.)?three\.com/$",
-                    Some(rbw::api::UriMatchType::RegularExpression),
+                    Some(frbw::api::UriMatchType::RegularExpression),
                 )],
             ),
         ];
@@ -3956,7 +3954,7 @@ mod test {
                 "one",
                 None,
                 None,
-                &[("https://one.com/", Some(rbw::api::UriMatchType::Never))],
+                &[("https://one.com/", Some(frbw::api::UriMatchType::Never))],
             ),
             make_entry(
                 "two",
@@ -3964,7 +3962,7 @@ mod test {
                 None,
                 &[(
                     "https://two.com/login",
-                    Some(rbw::api::UriMatchType::Never),
+                    Some(frbw::api::UriMatchType::Never),
                 )],
             ),
             make_entry(
@@ -3973,14 +3971,14 @@ mod test {
                 None,
                 &[(
                     "https://login.three.com/",
-                    Some(rbw::api::UriMatchType::Never),
+                    Some(frbw::api::UriMatchType::Never),
                 )],
             ),
             make_entry(
                 "four",
                 None,
                 None,
-                &[("four.com", Some(rbw::api::UriMatchType::Never))],
+                &[("four.com", Some(frbw::api::UriMatchType::Never))],
             ),
             make_entry(
                 "five",
@@ -3988,14 +3986,14 @@ mod test {
                 None,
                 &[(
                     "https://five.com:8080/",
-                    Some(rbw::api::UriMatchType::Never),
+                    Some(frbw::api::UriMatchType::Never),
                 )],
             ),
             make_entry(
                 "six",
                 None,
                 None,
-                &[("six.com:8080", Some(rbw::api::UriMatchType::Never))],
+                &[("six.com:8080", Some(frbw::api::UriMatchType::Never))],
             ),
         ];
 
@@ -4083,11 +4081,11 @@ mod test {
                 &[
                     (
                         "https://one.com/",
-                        Some(rbw::api::UriMatchType::Domain),
+                        Some(frbw::api::UriMatchType::Domain),
                     ),
                     (
                         "https://two.com/",
-                        Some(rbw::api::UriMatchType::Domain),
+                        Some(frbw::api::UriMatchType::Domain),
                     ),
                 ],
             ),
@@ -4097,7 +4095,7 @@ mod test {
                 None,
                 &[(
                     "https://two.com/login",
-                    Some(rbw::api::UriMatchType::Domain),
+                    Some(frbw::api::UriMatchType::Domain),
                 )],
             ),
         ];
@@ -4125,7 +4123,7 @@ mod test {
 
     #[track_caller]
     fn one_match(
-        entries: &[(rbw::db::Entry, DecryptedSearchCipher)],
+        entries: &[(frbw::db::Entry, DecryptedSearchCipher)],
         needle: &str,
         username: Option<&str>,
         folder: Option<&str>,
@@ -4147,7 +4145,7 @@ mod test {
 
     #[track_caller]
     fn no_matches(
-        entries: &[(rbw::db::Entry, DecryptedSearchCipher)],
+        entries: &[(frbw::db::Entry, DecryptedSearchCipher)],
         needle: &str,
         username: Option<&str>,
         folder: Option<&str>,
@@ -4169,7 +4167,7 @@ mod test {
 
     #[track_caller]
     fn many_matches(
-        entries: &[(rbw::db::Entry, DecryptedSearchCipher)],
+        entries: &[(frbw::db::Entry, DecryptedSearchCipher)],
         needle: &str,
         username: Option<&str>,
         folder: Option<&str>,
@@ -4191,8 +4189,8 @@ mod test {
 
     #[track_caller]
     fn entries_eq(
-        a: &(rbw::db::Entry, DecryptedSearchCipher),
-        b: &(rbw::db::Entry, DecryptedSearchCipher),
+        a: &(frbw::db::Entry, DecryptedSearchCipher),
+        b: &(frbw::db::Entry, DecryptedSearchCipher),
     ) -> bool {
         a.0 == b.0 && a.1 == b.1
     }
@@ -4201,24 +4199,24 @@ mod test {
         name: &str,
         username: Option<&str>,
         folder: Option<&str>,
-        uris: &[(&str, Option<rbw::api::UriMatchType>)],
-    ) -> (rbw::db::Entry, DecryptedSearchCipher) {
+        uris: &[(&str, Option<frbw::api::UriMatchType>)],
+    ) -> (frbw::db::Entry, DecryptedSearchCipher) {
         let id = uuid::Uuid::new_v4();
         (
-            rbw::db::Entry {
+            frbw::db::Entry {
                 id: id.to_string(),
                 org_id: None,
                 folder: folder.map(|_| "encrypted folder name".to_string()),
                 folder_id: None,
                 name: "this is the encrypted name".to_string(),
-                data: rbw::db::EntryData::Login {
+                data: frbw::db::EntryData::Login {
                     username: username.map(|_| {
                         "this is the encrypted username".to_string()
                     }),
                     password: None,
                     uris: uris
                         .iter()
-                        .map(|(_, match_type)| rbw::db::Uri {
+                        .map(|(_, match_type)| frbw::db::Uri {
                             uri: "this is the encrypted uri".to_string(),
                             match_type: *match_type,
                         })
@@ -4229,7 +4227,7 @@ mod test {
                 notes: None,
                 history: vec![],
                 key: None,
-                master_password_reprompt: rbw::api::CipherRepromptType::None,
+                master_password_reprompt: frbw::api::CipherRepromptType::None,
             },
             DecryptedSearchCipher {
                 id: id.to_string(),

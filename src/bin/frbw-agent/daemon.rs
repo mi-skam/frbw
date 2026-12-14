@@ -21,7 +21,7 @@ pub fn daemonize(no_daemonize: bool) -> anyhow::Result<Option<StartupAck>> {
             .create(true)
             .truncate(false)
             .mode(0o666)
-            .open(rbw::dirs::pid_file())
+            .open(frbw::dirs::pid_file())
             .context("failed to open pid file")?;
         rustix::fs::flock(
             &pidfile,
@@ -40,15 +40,15 @@ pub fn daemonize(no_daemonize: bool) -> anyhow::Result<Option<StartupAck>> {
     let stdout = std::fs::OpenOptions::new()
         .append(true)
         .create(true)
-        .open(rbw::dirs::agent_stdout_file())?;
+        .open(frbw::dirs::agent_stdout_file())?;
     let stderr = std::fs::OpenOptions::new()
         .append(true)
         .create(true)
-        .open(rbw::dirs::agent_stderr_file())?;
+        .open(frbw::dirs::agent_stderr_file())?;
 
     let (r, w) = rustix::pipe::pipe()?;
     let daemonize = daemonize::Daemonize::new()
-        .pid_file(rbw::dirs::pid_file())
+        .pid_file(frbw::dirs::pid_file())
         .stdout(stdout)
         .stderr(stderr);
     let res = match daemonize.execute() {
