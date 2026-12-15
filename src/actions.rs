@@ -168,6 +168,21 @@ async fn sync_once(
     client.sync(access_token).await
 }
 
+pub fn add_sealed(
+    access_token: &str,
+    refresh_token: &str,
+    user_id: &str,
+    folder_id: Option<&str>,
+    key: &str,
+    data: &str,
+) -> Result<(Option<RefreshedTokens>, Result<()>)> {
+    let (client, _) = api_client()?;
+    let body = serde_json::json!({"type":1,"key":key,"data":data,"encryptedFor":user_id,"folderId":folder_id,"favorite":false,"reprompt":0});
+    with_exchange_refresh_token(access_token, refresh_token, |token| {
+        client.post_cipher(token, &body)
+    })
+}
+
 pub fn add(
     access_token: &str,
     refresh_token: &str,

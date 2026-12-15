@@ -18,6 +18,8 @@ pub struct Entry {
     pub notes: Option<String>,
     pub history: Vec<HistoryEntry>,
     pub key: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sealed: Option<String>,
     pub revision_date: Option<String>,
     #[serde(default)]
     pub favorite: bool,

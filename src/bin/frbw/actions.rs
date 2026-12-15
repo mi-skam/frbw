@@ -132,6 +132,44 @@ pub fn encrypt(
     }
 }
 
+pub fn seal_login(
+    login: frbw::blob::NewLogin,
+) -> anyhow::Result<(String, String)> {
+    let mut sock = connect()?;
+    sock.send(&frbw::protocol::Request::new(
+        get_environment(),
+        frbw::protocol::Action::SealLogin { login },
+    ))?;
+    match sock.recv()? {
+        frbw::protocol::Response::SealedLogin { key, data } => {
+            Ok((key, data))
+        }
+        frbw::protocol::Response::Error { error } => {
+            Err(anyhow::anyhow!("failed to seal login: {error}"))
+        }
+        _ => anyhow::bail!("unexpected agent response"),
+    }
+}
+
+pub fn seal_edit(entry: &frbw::db::Entry) -> anyhow::Result<String> {
+    let mut sock = connect()?;
+    sock.send(&frbw::protocol::Request::new(
+        get_environment(),
+        frbw::protocol::Action::SealEdit {
+            entry: Box::new(entry.clone()),
+        },
+    ))?;
+    match sock.recv()? {
+        frbw::protocol::Response::Encrypt { cipherstring } => {
+            Ok(cipherstring)
+        }
+        frbw::protocol::Response::Error { error } => {
+            Err(anyhow::anyhow!("failed to seal item: {error}"))
+        }
+        _ => anyhow::bail!("unexpected agent response"),
+    }
+}
+
 pub fn clipboard_store(text: &str) -> anyhow::Result<()> {
     simple_action(frbw::protocol::Action::ClipboardStore {
         text: text.to_string(),

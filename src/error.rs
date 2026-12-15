@@ -1,5 +1,7 @@
 #[derive(thiserror::Error, Debug)]
 pub enum Error {
+    #[error("missing or unsupported encrypted payload for item {id}")]
+    InvalidItem { id: String },
     #[error("refusing to save an empty entry from stdin")]
     EmptyStdin,
 

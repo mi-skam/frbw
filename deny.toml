@@ -25,6 +25,21 @@ deny = [
     { name = "openssl-sys" },
 ]
 skip = [
+    # Older RustCrypto stack shared by the legacy vault codecs; SSH uses the new stack.
+    { name = "block-buffer", version = "=0.10.4" },
+    { name = "cipher", version = "=0.4.4" },
+    { name = "const-oid", version = "=0.9.6" },
+    { name = "cpufeatures", version = "=0.2.17" },
+    { name = "crypto-common", version = "=0.1.7" },
+    { name = "der", version = "=0.7.10" },
+    { name = "digest", version = "=0.10.7" },
+    { name = "hmac", version = "=0.12.1" },
+    { name = "inout", version = "=0.1.4" },
+    { name = "pem-rfc7468", version = "=0.7.0" },
+    { name = "rsa", version = "=0.9.9" },
+    { name = "sha2", version = "=0.10.9" },
+    { name = "signature", version = "=2.2.0" },
+    { name = "syn", version = "=2.0.111" },
     # https://github.com/darfink/region-rs/pull/25
     { name = "bitflags", version = "1.3.2" },
     { name = "bitflags", version = "2.4.1" },
@@ -71,3 +86,6 @@ expression = "(Apache-2.0 OR MIT) AND BSD-3-Clause"
 license-files = [
     { path = "COPYRIGHT", hash = 0x39f8ad31 }
 ]
+
+[sources]
+allow-git = ["https://github.com/wiktor-k/ssh-agent-lib"]

@@ -1,4 +1,5 @@
-use signature::{RandomizedSigner as _, SignatureEncoding as _, Signer as _};
+use signature::Signer as _;
+use ssh_agent_lib::ssh_key::HashAlg;
 
 const SSH_AGENT_RSA_SHA2_256: u32 = 2;
 const SSH_AGENT_RSA_SHA2_512: u32 = 4;
@@ -46,7 +47,7 @@ impl ssh_agent_lib::agent::Session for SshAgent {
                             ssh_agent_lib::proto::PublicCredential::Key(
                                 pk.key_data().clone(),
                             ),
-                        comment: pk.comment().to_owned(),
+                        comment: pk.comment().to_string(),
                     })
                     .map_err(ssh_agent_lib::error::AgentError::other)
             })
@@ -78,57 +79,21 @@ impl ssh_agent_lib::agent::Session for SshAgent {
                 .map_err(ssh_agent_lib::error::AgentError::other),
 
             ssh_agent_lib::ssh_key::private::KeypairData::Rsa(key) => {
-                let p = rsa::BigUint::from_bytes_be(key.private.p.as_bytes());
-                let q = rsa::BigUint::from_bytes_be(key.private.q.as_bytes());
-                let e = rsa::BigUint::from_bytes_be(key.public.e.as_bytes());
-                let rsa_key = rsa::RsaPrivateKey::from_p_q(p, q, e)
-                    .map_err(ssh_agent_lib::error::AgentError::other)?;
-
-                let mut rng = rand_8::rngs::OsRng;
-
-                let (algorithm, sig_bytes) = if request.flags
-                    & SSH_AGENT_RSA_SHA2_512
-                    != 0
-                {
-                    let signing_key =
-                        rsa::pkcs1v15::SigningKey::<sha2::Sha512>::new(
-                            rsa_key,
-                        );
-                    let signature = signing_key
-                        .try_sign_with_rng(&mut rng, &request.data)
-                        .map_err(ssh_agent_lib::error::AgentError::other)?;
-
-                    ("rsa-sha2-512", signature.to_bytes())
-                } else if request.flags & SSH_AGENT_RSA_SHA2_256 != 0 {
-                    let signing_key =
-                        rsa::pkcs1v15::SigningKey::<sha2::Sha256>::new(
-                            rsa_key,
-                        );
-                    let signature = signing_key
-                        .try_sign_with_rng(&mut rng, &request.data)
-                        .map_err(ssh_agent_lib::error::AgentError::other)?;
-
-                    ("rsa-sha2-256", signature.to_bytes())
-                } else {
-                    let signing_key = rsa::pkcs1v15::SigningKey::<sha1::Sha1>::new_unprefixed(rsa_key);
-                    let signature = signing_key
-                        .try_sign_with_rng(&mut rng, &request.data)
-                        .map_err(ssh_agent_lib::error::AgentError::other)?;
-
-                    ("ssh-rsa", signature.to_bytes())
+                let hash = match request.flags {
+                    SSH_AGENT_RSA_SHA2_512 => HashAlg::Sha512,
+                    SSH_AGENT_RSA_SHA2_256 => HashAlg::Sha256,
+                    _ => {
+                        return Err(ssh_agent_lib::error::AgentError::Other(
+                            "RSA signing requires SHA-2".into(),
+                        ))
+                    }
                 };
-
-                Ok(ssh_agent_lib::ssh_key::Signature::new(
-                    ssh_agent_lib::ssh_key::Algorithm::new(algorithm)
-                        .map_err(ssh_agent_lib::error::AgentError::other)?,
-                    sig_bytes,
-                )
-                .map_err(ssh_agent_lib::error::AgentError::other)?)
+                (key, Some(hash))
+                    .try_sign(&request.data)
+                    .map_err(ssh_agent_lib::error::AgentError::other)
             }
-
-            // TODO: Check which other key types are supported by bitwarden
-            other => Err(ssh_agent_lib::error::AgentError::Other(
-                format!("Unsupported key type: {other:?}").into(),
+            _ => Err(ssh_agent_lib::error::AgentError::Other(
+                "Unsupported SSH key type".into(),
             )),
         }
     }

@@ -462,9 +462,7 @@ async fn login_success(
 
     match res {
         Ok((keys, org_keys)) => {
-            let mut state = state.lock().await;
-            state.priv_key = Some(keys);
-            state.org_keys = Some(org_keys);
+            unlock_success(state, keys, org_keys).await?;
         }
         Err(e) => return Err(e).context("failed to unlock database"),
     }
@@ -577,9 +575,38 @@ async fn unlock_success(
     org_keys: std::collections::HashMap<String, frbw::locked::Keys>,
 ) -> anyhow::Result<()> {
     let mut state = state.lock().await;
+    let mut db = load_db().await?;
+    if expand_pending(&mut db.entries, &keys, &org_keys)? {
+        save_db(&db).await?;
+        state.set_master_password_reprompt(&db.entries);
+    }
     state.priv_key = Some(keys);
     state.org_keys = Some(org_keys);
     Ok(())
+}
+
+fn expand_pending(
+    entries: &mut [frbw::db::Entry],
+    keys: &frbw::locked::Keys,
+    org_keys: &std::collections::HashMap<String, frbw::locked::Keys>,
+) -> anyhow::Result<bool> {
+    let mut changed = false;
+    for entry in entries
+        .iter_mut()
+        .filter(|e| e.sealed.is_some() && e.name.is_empty())
+    {
+        let parent = match &entry.org_id {
+            None => keys,
+            Some(id) => {
+                org_keys.get(id).context("missing organization key")?
+            }
+        };
+        frbw::blob::expand(entry, parent).with_context(|| {
+            format!("failed to open sealed item {}", entry.id)
+        })?;
+        changed = true;
+    }
+    Ok(changed)
 }
 
 pub async fn lock(
@@ -640,13 +667,22 @@ pub async fn sync(
         entries,
         user_id,
     ) = result.context("failed to sync database from server")?;
-    state.lock().await.set_master_password_reprompt(&entries);
+
     db.protected_key = Some(protected_key);
     db.protected_private_key = Some(protected_private_key);
     db.protected_org_keys = protected_org_keys;
     db.user_id = Some(user_id);
     db.entries = entries;
-    save_db(&db).await?;
+    {
+        let mut state = state.lock().await;
+        if let (Some(keys), Some(org_keys)) =
+            (&state.priv_key, &state.org_keys)
+        {
+            expand_pending(&mut db.entries, keys, org_keys)?;
+        }
+        save_db(&db).await?;
+        state.set_master_password_reprompt(&db.entries);
+    }
 
     if let Err(e) = subscribe_to_notifications(state.clone()).await {
         eprintln!("failed to subscribe to notifications: {e}");

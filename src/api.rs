@@ -415,7 +415,9 @@ struct SyncResCipher {
     #[serde(rename = "OrganizationId", alias = "organizationId")]
     organization_id: Option<String>,
     #[serde(rename = "Name", alias = "name")]
-    name: String,
+    name: Option<String>,
+    #[serde(rename = "Data", alias = "data")]
+    payload: Option<serde_json::Value>,
     #[serde(rename = "Login", alias = "login")]
     login: Option<CipherLogin>,
     #[serde(rename = "Card", alias = "card")]
@@ -485,7 +487,15 @@ impl SyncResCipher {
                 }
                 (folder_name, Some(folder_id))
             });
-        let data = if let Some(login) = &self.login {
+        let sealed = self
+            .payload
+            .as_ref()
+            .and_then(serde_json::Value::as_str)
+            .filter(|s| !s.is_empty());
+        let data = if sealed.is_some() && self.name.is_none() {
+            // No fields are accessible until the agent authenticates the blob.
+            crate::db::EntryData::SecureNote
+        } else if let Some(login) = &self.login {
             crate::db::EntryData::Login {
                 username: login.username.clone(),
                 password: login.password.clone(),
@@ -560,7 +570,8 @@ impl SyncResCipher {
             org_id: self.organization_id.clone(),
             folder,
             folder_id: folder_id.map(std::string::ToString::to_string),
-            name: self.name.clone(),
+            name: self.name.clone().unwrap_or_default(),
+            sealed: sealed.filter(|_| self.name.is_none()).map(str::to_owned),
             data,
             fields,
             notes: self.notes.clone(),
@@ -1226,6 +1237,22 @@ impl Client {
             reqwest::StatusCode::OK => {
                 let sync_res: SyncRes = res.json_with_path().await?;
                 let folders = sync_res.folders.clone();
+                for cipher in &sync_res.ciphers {
+                    if cipher.deleted_date.is_none()
+                        && cipher.archived_date.is_none()
+                        && cipher.name.is_none()
+                        && (cipher.key.is_none()
+                            || cipher
+                                .payload
+                                .as_ref()
+                                .and_then(serde_json::Value::as_str)
+                                .is_none_or(|s| !crate::blob::supported(s)))
+                    {
+                        return Err(Error::InvalidItem {
+                            id: cipher.id.clone(),
+                        });
+                    }
+                }
                 let ciphers = sync_res
                     .ciphers
                     .iter()
@@ -1362,6 +1389,14 @@ impl Client {
             }
             crate::db::EntryData::SshKey { .. } => unreachable!(),
         }
+        self.post_cipher(access_token, &req)
+    }
+
+    pub(crate) fn post_cipher(
+        &self,
+        access_token: &str,
+        req: &impl serde::Serialize,
+    ) -> Result<()> {
         let client = self.blocking_client()?;
         let res = client
             .post(self.api_url("/ciphers"))
@@ -1516,12 +1551,20 @@ impl Client {
             crate::db::EntryData::SshKey { .. } => unreachable!(),
         }
         let client = self.blocking_client()?;
-        let res = client
+        let request = client
             .put(self.api_url(&format!("/ciphers/{}", entry.id)))
-            .header("Authorization", format!("Bearer {access_token}"))
-            .json(&req)
-            .send()
-            .map_err(|source| Error::Reqwest { source })?;
+            .header("Authorization", format!("Bearer {access_token}"));
+        let request = if let Some(data) = &entry.sealed {
+            request.json(&serde_json::json!({
+                "type": req.ty, "folderId":entry.folder_id,"organizationId":entry.org_id,
+                "key":entry.key,"data":data,"encryptedFor":user_id,"favorite":entry.favorite,
+                "reprompt":entry.master_password_reprompt,"lastKnownRevisionDate":entry.revision_date,
+            }))
+        } else {
+            request.json(&req)
+        };
+        let res =
+            request.send().map_err(|source| Error::Reqwest { source })?;
         match res.status() {
             reqwest::StatusCode::OK => Ok(()),
             reqwest::StatusCode::UNAUTHORIZED => {
