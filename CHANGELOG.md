@@ -1,5 +1,18 @@
 # Changelog
 
+## [frbw 1.15.2] - Unreleased
+
+* Read Bitwarden sealed v1 vault items alongside legacy items. Preserve
+  unedited data on login and note edits. Create sealed logins in personal
+  vaults that already contain a sealed item. Verify with a public SDK vector
+  and a disposable mixed-vault test; live Cloud acceptance remains untested.
+* Restore default SSH signing with a pinned [ssh-agent-lib revision](https://github.com/wiktor-k/ssh-agent-lib/commit/5553eaa37e4a801fddd5ad629a833326407066fd).
+  Verify Ed25519 and RSA SHA-2 with OpenSSH. Require Rust 1.89 or newer.
+* Reject malformed authentication tags without panicking and avoid echoing
+  malformed agent requests.
+* Add a macOS Developer ID signing and notarization command. A local test
+  archive is not signed for distribution.
+
 ## [frbw 1.15.1] - 2026-12-14
 
 First fork release, based on rbw 1.15.0. Thanks to the upstream maintainers
