@@ -50,6 +50,12 @@ and a local mixed vault, not a live Cloud account.
   accounts, passports and driver's licenses are not implemented as standalone
   types. Test a disposable account before using hosted writes.
 
+For Nix, `pkgs.callPackage ./frbw { sharedAgent = true; }` builds the CLI,
+agent, Git credential helper and completions. On macOS `sharedAgent` uses the
+per-user temporary directory rather than the enclosing Nix shell's `TMPDIR`.
+For unattended jobs use `frbw get --no-prompt ITEM`: an absent or locked agent
+or an item requiring reprompt is an error, not a request for user input.
+
 ## Configuration
 
 Configuration options are set using the `frbw config` command. Available

@@ -98,8 +98,29 @@ def keyed_item(url, home, vault, cli, env):
     assert api('/' + entry['id'])['revisionDate'] == updated['revisionDate']
     cli('rm', 'keyed')
 
+    protected = api('', dict(type=1, key=wrapped_key, name=encrypt(item, b'protected'),
+                        reprompt=1, encryptedFor=db['user_id'], login=dict(password=encrypt(item, b'guarded'))))
+    cli('sync')
+    marker = Path(home) / 'prompted'
+    marker.unlink(missing_ok=True)
+    for name in ('protected', protected['id']):
+        assert not cli('get', '--no-prompt', name, fails=True)
+    assert cli('get', '--no-prompt', 'test') == 'second'
+    cli('lock')
+    assert not cli('get', '--no-prompt', 'test', fails=True)
+    assert not marker.exists(), 'unattended read invoked pinentry'
+    cli('unlock')
+    cli('rm', 'protected')
+    print('Noninteractive reads passed')
+
+    # A shared-agent Nix wrapper overrides TMPDIR on Darwin. Use only our
+    # unique profile, never a socket belonging to the normal user session.
+    sock = next(Path(home).rglob('ssh-agent-socket'), None)
+    if sock is None:
+        tmp = subprocess.check_output(['/usr/bin/getconf', 'DARWIN_USER_TEMP_DIR'], text=True).strip()
+        sock = Path(tmp) / f"frbw-{env['FRBW_PROFILE']}-{os.getuid()}" / 'ssh-agent-socket'
+    assert sock.is_socket()
     # ssh-add -T signs and verifies a challenge without connecting to a host.
-    sock = next(Path(home).rglob('ssh-agent-socket'))
     ssh_env = dict(env, SSH_AUTH_SOCK=str(sock))
     for kind in ('ed25519', 'rsa'):
         path = Path(home) / kind
@@ -250,7 +271,7 @@ def test(url, home, vault):
         return p.stdout.strip()
 
     pin = Path(home) / 'pinentry'
-    pin.write_text('#!/bin/sh\necho OK\nwhile read -r line; do\n'
+    pin.write_text('#!/bin/sh\n: > "$HOME/prompted"\necho OK\nwhile read -r line; do\n'
                    f'  if [ "$line" = GETPIN ]; then echo D {PASSWORD.decode()}; fi\n'
                    '  echo OK\ndone\n')
     pin.chmod(0o700)
