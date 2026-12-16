@@ -18,6 +18,26 @@ Or run `cargo install --locked --path .` in a checkout. For prebuilt binaries
 see [releases](https://github.com/mi-skam/frbw/releases). Keep `frbw` and
 `frbw-agent` together on `PATH`. Packages for `rbw` do not install this fork.
 
+### Nix
+
+Run `nix run github:mi-skam/frbw -- --help` or build a local checkout with
+`nix build`. The package includes `frbw`, `frbw-agent`, and shell
+completions. It uses the default Cargo features (clipboard support, no
+SSH signing) and provides a terminal pinentry fallback.
+
+To use frbw from another flake, add this input:
+
+```nix
+inputs.frbw.url = "github:mi-skam/frbw";
+```
+
+Include `frbw` in your `outputs` arguments, then add
+`frbw.packages.${system}.default` to your package list, where `system` is
+your target platform (for example, `"x86_64-linux"` or `"aarch64-darwin"`).
+The package is also available as `frbw.packages.${system}.frbw`. If you
+prefer to build with your own Nixpkgs, add `frbw.overlays.default` to your
+overlays and use `pkgs.frbw`.
+
 ## Start with Vaultwarden
 
 ```sh
