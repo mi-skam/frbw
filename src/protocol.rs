@@ -15,7 +15,10 @@ pub const VERSION: u32 = {
     unwrap(&u32::from_str_radix(major, 10)) * 1_000_000
         + unwrap(&u32::from_str_radix(minor, 10)) * 1_000_000
         + unwrap(&u32::from_str_radix(patch, 10)) * 1_000_000
+        + 1 // session checks and non-interactive decryption
 };
+
+pub const TUI_CLIPBOARD_SECONDS: u64 = 30;
 
 #[derive(serde::Serialize, serde::Deserialize, Debug)]
 pub struct Request {
@@ -172,12 +175,15 @@ pub enum Action {
     Register,
     Unlock,
     CheckLock,
+    VaultSession,
     Lock,
     Sync,
     Decrypt {
         cipherstring: String,
         entry_key: Option<String>,
         org_id: Option<String>,
+        #[serde(default)]
+        no_prompt: bool,
     },
     Encrypt {
         plaintext: String,
@@ -193,6 +199,10 @@ pub enum Action {
     ClipboardStore {
         text: String,
     },
+    ClipboardStoreTimed {
+        text: String,
+        session: String,
+    },
     Quit,
     Version,
 }
@@ -202,6 +212,7 @@ pub enum Action {
 pub enum Response {
     SealedLogin { key: String, data: String },
     Ack,
+    VaultSession { session: Option<String> },
     Error { error: String },
     Decrypt { plaintext: String },
     Encrypt { cipherstring: String },

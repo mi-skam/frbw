@@ -33,6 +33,7 @@ async fn tokio_main(
     let notifications_handler = crate::notifications::Handler::new();
     let state =
         std::sync::Arc::new(tokio::sync::Mutex::new(crate::state::State {
+            session: uuid::Uuid::new_v4(),
             priv_key: None,
             org_keys: None,
             timeout,
@@ -49,6 +50,8 @@ async fn tokio_main(
                     log::warn!("couldn't create clipboard context: {e}");
                 })
                 .ok(),
+            #[cfg(feature = "clipboard")]
+            clipboard_expiry: None,
         }));
 
     let agent =

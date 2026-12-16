@@ -12,7 +12,7 @@ Install `pinentry` and use stable Rust (1.89 or newer for this checkout).
 To build both executables from the last published release:
 
 ```sh
-cargo install --locked --git https://github.com/mi-skam/frbw --tag 1.15.1
+cargo install --locked --git https://github.com/mi-skam/frbw --tag v1.16.0
 ```
 
 Or run `cargo install --locked --path .` in a checkout. For prebuilt binaries
@@ -24,7 +24,7 @@ see [releases](https://github.com/mi-skam/frbw/releases). Keep `frbw` and
 Run `nix run github:mi-skam/frbw -- --help` or build a local checkout with
 `nix build`. The package includes `frbw`, `frbw-agent`, the Git credential
 helper, and shell completions. It uses the default Cargo features (clipboard
-support and SSH signing) and provides a terminal pinentry fallback.
+support, SSH signing, and the terminal browser) and provides a terminal pinentry fallback.
 
 To use frbw from another flake, add this input:
 
@@ -154,11 +154,42 @@ run `frbw register` to register each device using `frbw` with the Bitwarden
 server. This will prompt you for your personal API key which you can find using
 the instructions [here](https://bitwarden.com/help/article/personal-api-key/).
 
+### Terminal vault browser
+
+Run `frbw tui` in a terminal to browse the active `FRBW_PROFILE`. Type to
+filter by item name, username, folder, or site host. Search supports fuzzy
+matching as well as `'exact`, `^prefix`, `suffix$`, and `!exclude`. The sidebar
+filters by favorites, item type, and folder.
+
+| Keys | Action |
+| --- | --- |
+| `↑` / `↓`, `PgUp` / `PgDn` | Move through results or fields |
+| `←` / `Shift+Tab` | Go back to items or switch to the filters |
+| `Tab` / `Enter` | Focus the selected item's fields |
+| `Ctrl+R` | Reveal or hide the selected field; `PgUp` / `PgDn` scroll a revealed value |
+| `Enter` in the field pane | Copy the selected field |
+| `Ctrl+P` / `Ctrl+U` / `Ctrl+T` | Copy the primary value, username, or current TOTP code |
+| `Ctrl+N` / `Ctrl+E` | Add a login or edit the selected item with `$VISUAL` / `$EDITOR` |
+| `Ctrl+S` / `Ctrl+L` | Sync or lock and quit |
+| `F1` / `Ctrl+Q` | Help or quit |
+
+Fields are masked by default. Opening the field pane does not prompt for the
+master password; explicitly revealing or copying a protected field uses the
+agent's normal reprompt rules. The TUI hides the vault when the agent locks.
+With clipboard support, the agent attempts to clear an unchanged copy after
+30 seconds. This does not erase copies kept by a clipboard history manager.
+If no clipboard is available, use `Ctrl+R` to read a field instead. The TUI
+works without a graphical session, and deletion stays in `frbw remove`.
+
+The `tui` Cargo feature is enabled by default and can be built independently
+of `clipboard` and `ssh-agent`. The interface is adapted from
+[rylos/rbw](https://github.com/rylos/rbw/commit/ae376cae63827d06a971e3b978cffc3c46eaf0c8).
+
 ### SSH Agent
 
-SSH signing is enabled by default in this checkout. The previous 1.15.1
+SSH signing is enabled by default since 1.16.0. The previous 1.15.1
 release excluded it. The agent supports Ed25519 and RSA with SHA-2. To omit
-signing, build with `--no-default-features --features clipboard`.
+signing, build with `--no-default-features --features clipboard,tui`.
 
 `frbw-agent` includes an SSH agent for signing SSH authentication
 challenges directly. To use it, ensure that frbw is running (in order to make
@@ -196,10 +227,12 @@ cargo test --locked --all-features
 cargo clippy --locked --all-targets --all-features -- -Dwarnings
 cargo deny check  # default dependency graph
 cargo build --locked --release
+FRBW_TEST_BIN=target/release python3 tools/tui-test.py
 FRBW_TEST_BIN=target/release python3 tools/vaultwarden-test.py
 ```
 
-The last step needs Docker, OpenSSH and Python's `cryptography` and `cbor2` packages. It runs a
+The TUI test uses a pseudo-terminal, Python 3 and OpenSSL with a disposable
+encrypted cache. The last step needs Docker, OpenSSH and Python's `cryptography` and `cbor2` packages. It runs a
 loopback-only Vaultwarden container with disposable storage, a temporary
 profile, and generated keys. It does not need your email, password or token.
 

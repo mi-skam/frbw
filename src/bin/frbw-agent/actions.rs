@@ -701,6 +701,7 @@ async fn decrypt_cipher(
     cipherstring: &str,
     entry_key: Option<&str>,
     org_id: Option<&str>,
+    no_prompt: bool,
 ) -> anyhow::Result<String> {
     let mut state = state.lock().await;
     if !state.master_password_reprompt_initialized() {
@@ -732,6 +733,7 @@ async fn decrypt_cipher(
         .master_password_reprompt
         .contains(&master_password_reprompt)
     {
+        anyhow::ensure!(!no_prompt, "entry requires reprompt");
         let db = load_db().await?;
 
         let Some(kdf) = db.kdf else {
@@ -826,10 +828,17 @@ pub async fn decrypt(
     cipherstring: &str,
     entry_key: Option<&str>,
     org_id: Option<&str>,
+    no_prompt: bool,
 ) -> anyhow::Result<()> {
-    let plaintext =
-        decrypt_cipher(state, environment, cipherstring, entry_key, org_id)
-            .await?;
+    let plaintext = decrypt_cipher(
+        state,
+        environment,
+        cipherstring,
+        entry_key,
+        org_id,
+        no_prompt,
+    )
+    .await?;
     respond_decrypt(sock, plaintext).await?;
 
     Ok(())
@@ -876,17 +885,50 @@ pub async fn clipboard_store(
     sock: &mut crate::sock::Sock,
     state: std::sync::Arc<tokio::sync::Mutex<crate::state::State>>,
     text: &str,
+    session: Option<&str>,
 ) -> anyhow::Result<()> {
-    let mut state = state.lock().await;
-    if let Some(clipboard) = &mut state.clipboard {
-        clipboard.set_text(text).map_err(|e| {
-            anyhow::anyhow!("couldn't store value to clipboard: {e}")
-        })?;
+    {
+        let mut locked = state.lock().await;
+        if let Some(session) = session {
+            anyhow::ensure!(
+                !locked.needs_unlock()
+                    && uuid::Uuid::parse_str(session) == Ok(locked.session),
+                "vault session changed; unlock and try again"
+            );
+        }
+        let clipboard =
+            locked.clipboard.as_mut().context("clipboard unavailable")?;
+        clipboard
+            .set_text(text)
+            .context("couldn't store value to clipboard")?;
+        // A later frbw copy owns its own expiry, even for the same text.
+        if let Some(previous) = locked.clipboard_expiry.take() {
+            previous.abort();
+        }
+        if session.is_some() {
+            let digest = sha2::Sha256::digest(text);
+            let deadline = tokio::time::Instant::now()
+                + std::time::Duration::from_secs(
+                    frbw::protocol::TUI_CLIPBOARD_SECONDS,
+                );
+            let state = state.clone();
+            locked.clipboard_expiry = Some(tokio::spawn(async move {
+                tokio::time::sleep_until(deadline).await;
+                let mut state = state.lock().await;
+                if let Some(clipboard) = &mut state.clipboard {
+                    if let Ok(current) =
+                        clipboard.get_text().map(zeroize::Zeroizing::new)
+                    {
+                        if sha2::Sha256::digest(current.as_bytes()) == digest
+                        {
+                            let _ = clipboard.clear();
+                        }
+                    }
+                }
+            }));
+        }
     }
-
-    respond_ack(sock).await?;
-
-    Ok(())
+    respond_ack(sock).await
 }
 
 #[cfg(not(feature = "clipboard"))]
@@ -894,13 +936,12 @@ pub async fn clipboard_store(
     sock: &mut crate::sock::Sock,
     _state: std::sync::Arc<tokio::sync::Mutex<crate::state::State>>,
     _text: &str,
+    _session: Option<&str>,
 ) -> anyhow::Result<()> {
     sock.send(&frbw::protocol::Response::Error {
         error: "clipboard not supported".to_string(),
     })
-    .await?;
-
-    Ok(())
+    .await
 }
 
 pub async fn version(sock: &mut crate::sock::Sock) -> anyhow::Result<()> {
@@ -1036,6 +1077,7 @@ pub async fn get_ssh_public_keys(
                 encrypted,
                 entry.key.as_deref(),
                 entry.org_id.as_deref(),
+                false,
             )
             .await?;
 
@@ -1078,6 +1120,7 @@ pub async fn find_ssh_private_key(
                 public_key_enc,
                 entry.key.as_deref(),
                 entry.org_id.as_deref(),
+                false,
             )
             .await?;
             let public_key_bytes =
@@ -1099,6 +1142,7 @@ pub async fn find_ssh_private_key(
                     private_key_enc,
                     entry.key.as_deref(),
                     entry.org_id.as_deref(),
+                    false,
                 )
                 .await?;
 

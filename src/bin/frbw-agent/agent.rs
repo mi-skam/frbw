@@ -143,6 +143,15 @@ async fn handle_request(
             crate::actions::check_lock(sock, state.clone()).await?;
             false
         }
+        frbw::protocol::Action::VaultSession => {
+            let session = {
+                let state = state.lock().await;
+                (!state.needs_unlock()).then(|| state.session.to_string())
+            };
+            return sock
+                .send(&frbw::protocol::Response::VaultSession { session })
+                .await;
+        }
         frbw::protocol::Action::Lock => {
             crate::actions::lock(sock, state.clone()).await?;
             false
@@ -155,6 +164,7 @@ async fn handle_request(
             cipherstring,
             entry_key,
             org_id,
+            no_prompt,
         } => {
             let cipherstring = cipherstring.clone();
             let entry_key = entry_key.clone();
@@ -166,6 +176,7 @@ async fn handle_request(
                 &cipherstring,
                 entry_key.as_deref(),
                 org_id.as_deref(),
+                *no_prompt,
             )
             .await?;
             true
@@ -212,8 +223,18 @@ async fn handle_request(
             true
         }
         frbw::protocol::Action::ClipboardStore { text } => {
-            crate::actions::clipboard_store(sock, state.clone(), text)
+            crate::actions::clipboard_store(sock, state.clone(), text, None)
                 .await?;
+            true
+        }
+        frbw::protocol::Action::ClipboardStoreTimed { text, session } => {
+            crate::actions::clipboard_store(
+                sock,
+                state.clone(),
+                text,
+                Some(session),
+            )
+            .await?;
             true
         }
         frbw::protocol::Action::Quit => std::process::exit(0),

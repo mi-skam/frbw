@@ -25,7 +25,7 @@ rustPlatform.buildRustPackage {
     ];
   };
 
-  cargoHash = "sha256-4t1h7lM4HDDv3geH1TiIYjrBTqEdZYssOwhVQng2GPc=";
+  cargoHash = "sha256-0AKOlgnbrSABUAie5nbCPUTyvvClqW/qMDuo008L6pI=";
 
   nativeBuildInputs = [
     installShellFiles

@@ -25,6 +25,8 @@ deny = [
     { name = "openssl-sys" },
 ]
 skip = [
+    # Wayland clipboard uses an older indexmap/hashbrown than Ratatui.
+    { name = "hashbrown", version = "=0.16.1" },
     # Older RustCrypto stack shared by the legacy vault codecs; SSH uses the new stack.
     { name = "block-buffer", version = "=0.10.4" },
     { name = "cipher", version = "=0.4.4" },

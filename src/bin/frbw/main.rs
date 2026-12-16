@@ -6,6 +6,8 @@ use clap::{CommandFactory as _, Parser as _};
 mod actions;
 mod commands;
 mod sock;
+#[cfg(feature = "tui")]
+mod tui;
 
 #[derive(Debug, clap::Args)]
 struct FindArgs {
@@ -68,6 +70,10 @@ enum Opt {
         #[structopt(long, help = "Display output as JSON")]
         raw: bool,
     },
+
+    #[cfg(feature = "tui")]
+    #[command(about = "Browse the local Bitwarden vault in a terminal")]
+    Tui,
 
     #[command(about = "Display the password for a given entry")]
     Get {
@@ -257,6 +263,8 @@ impl Opt {
             Self::Unlocked => "unlocked".to_string(),
             Self::Sync => "sync".to_string(),
             Self::List { .. } => "list".to_string(),
+            #[cfg(feature = "tui")]
+            Self::Tui => "tui".to_string(),
             Self::Get { .. } => "get".to_string(),
             Self::Search { .. } => "search".to_string(),
             Self::Code { .. } => "code".to_string(),
@@ -344,6 +352,8 @@ fn main() {
         Opt::Unlocked => commands::unlocked(),
         Opt::Sync => commands::sync(),
         Opt::List { fields, raw } => commands::list(&fields, raw),
+        #[cfg(feature = "tui")]
+        Opt::Tui => tui::run(),
         Opt::Get {
             find_args,
             field,

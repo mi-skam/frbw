@@ -1,6 +1,7 @@
 use sha2::Digest as _;
 
 pub struct State {
+    pub session: uuid::Uuid,
     pub priv_key: Option<frbw::locked::Keys>,
     pub org_keys:
         Option<std::collections::HashMap<String, frbw::locked::Keys>>,
@@ -26,6 +27,8 @@ pub struct State {
 
     #[cfg(feature = "clipboard")]
     pub clipboard: Option<arboard::Clipboard>,
+    #[cfg(feature = "clipboard")]
+    pub clipboard_expiry: Option<tokio::task::JoinHandle<()>>,
 }
 
 impl State {
@@ -44,6 +47,7 @@ impl State {
     }
 
     pub fn clear(&mut self) {
+        self.session = uuid::Uuid::new_v4();
         self.priv_key = None;
         self.org_keys = None;
         self.timeout.clear();

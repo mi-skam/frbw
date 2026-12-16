@@ -52,6 +52,7 @@ jobs:
       - uses: actions/checkout@v6
       - uses: dtolnay/rust-toolchain@stable
       - run: cargo test --locked --all-features
+      - run: cargo build --locked && python3 tools/tui-test.py
   test-musl:
     runs-on: ubuntu-latest
     steps:
@@ -67,6 +68,7 @@ jobs:
       - uses: actions/checkout@v6
       - uses: dtolnay/rust-toolchain@stable
       - run: cargo test --locked --all-features
+      - run: cargo build --locked && python3 tools/tui-test.py
   lint:
     runs-on: ubuntu-latest
     steps:

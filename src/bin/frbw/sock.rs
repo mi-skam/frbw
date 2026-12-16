@@ -13,6 +13,15 @@ impl Sock {
         )?))
     }
 
+    #[cfg(feature = "tui")]
+    pub fn set_timeout(
+        &self,
+        timeout: std::time::Duration,
+    ) -> std::io::Result<()> {
+        self.0.set_write_timeout(Some(timeout))?;
+        self.0.set_read_timeout(Some(timeout))
+    }
+
     pub fn send(
         &mut self,
         msg: &frbw::protocol::Request,

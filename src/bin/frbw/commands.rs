@@ -21,6 +21,8 @@ pub enum Needle {
     Name(String),
     Uri(url::Url),
     Uuid(uuid::Uuid, String),
+    #[cfg(feature = "tui")]
+    ExactId(String),
 }
 
 impl std::fmt::Display for Needle {
@@ -29,6 +31,8 @@ impl std::fmt::Display for Needle {
             Self::Name(name) => name.clone(),
             Self::Uri(uri) => uri.to_string(),
             Self::Uuid(_, s) => s.clone(),
+            #[cfg(feature = "tui")]
+            Self::ExactId(id) => id.clone(),
         };
         write!(f, "{value}")
     }
@@ -271,6 +275,8 @@ impl DecryptedSearchCipher {
         }
 
         match needle {
+            #[cfg(feature = "tui")]
+            Needle::ExactId(id) => return &self.id == id,
             Needle::Uuid(uuid, s) => {
                 if uuid::Uuid::parse_str(&self.id) != Ok(*uuid)
                     && !match_str(&self.name, s)
@@ -2042,6 +2048,15 @@ fn find_entry(
         );
         decrypt_cipher(entry)
     };
+    #[cfg(feature = "tui")]
+    if let Needle::ExactId(id) = &needle {
+        let entry = db
+            .entries
+            .iter()
+            .find(|entry| &entry.id == id)
+            .context("the selected item is no longer in the vault")?;
+        return Ok((entry.clone(), decrypt(entry)?));
+    }
     if let Needle::Uuid(uuid, s) = needle {
         for cipher in &db.entries {
             if uuid::Uuid::parse_str(&cipher.id) == Ok(uuid) {
@@ -2681,7 +2696,7 @@ fn user_id(db: &frbw::db::Db) -> anyhow::Result<&str> {
     })
 }
 
-fn load_db() -> anyhow::Result<frbw::db::Db> {
+pub fn load_db() -> anyhow::Result<frbw::db::Db> {
     let config = frbw::config::Config::load()?;
     config.email.as_ref().map_or_else(
         || Err(anyhow::anyhow!("failed to find email address in config")),
@@ -2780,7 +2795,8 @@ fn parse_totp_secret(secret: &str) -> anyhow::Result<TotpParams> {
                 })
             }
             "steam" => {
-                let steam_secret = u.host_str().unwrap();
+                let steam_secret =
+                    u.host_str().context("Steam TOTP URL has no secret")?;
 
                 Ok(TotpParams {
                     secret: decode_totp_secret(steam_secret)?,
@@ -2817,9 +2833,14 @@ fn generate_totp_algorithm_type(
     }
 }
 
-fn generate_totp(secret: &str) -> anyhow::Result<String> {
+pub fn generate_totp(secret: &str) -> anyhow::Result<String> {
     let totp_params = parse_totp_secret(secret)?;
     let alg = totp_params.algorithm.as_str();
+    anyhow::ensure!(totp_params.period != 0, "TOTP period must be positive");
+    anyhow::ensure!(
+        alg == "STEAM" || (1..=9).contains(&totp_params.digits),
+        "TOTP digits must be between 1 and 9"
+    );
 
     match alg {
         "SHA1" | "SHA256" | "SHA512" => Ok(totp_rs::TOTP::new_unchecked(
@@ -4081,6 +4102,17 @@ mod test {
             many_matches(entries, "https://two.com/", None, None, false),
             "two"
         );
+    }
+
+    #[test]
+    fn test_generate_totp_rejects_malformed_parameters() {
+        for secret in [
+            "steam:/missing-host",
+            "otpauth://totp/test?secret=JBSWY3DPEHPK3PXP&period=0",
+            "otpauth://totp/test?secret=JBSWY3DPEHPK3PXP&digits=10",
+        ] {
+            assert!(generate_totp(secret).is_err());
+        }
     }
 
     #[test]

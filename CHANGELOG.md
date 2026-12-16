@@ -1,7 +1,10 @@
 # Changelog
 
-## [frbw 1.15.2] - Unreleased
+## [frbw 1.16.0] - 2026-12-16
 
+* Add `frbw tui`, a terminal-only vault browser adapted from rylos/rbw.
+  Search and filter items, reveal and copy fields and TOTP codes, and add or
+  edit entries through the existing editor. Removal remains CLI-only.
 * Read Bitwarden sealed v1 vault items alongside legacy items. Preserve
   unedited data on login and note edits. Create sealed logins in personal
   vaults that already contain a sealed item. Verify with a public SDK vector
@@ -10,6 +13,7 @@
   Verify Ed25519 and RSA SHA-2 with OpenSSH. Require Rust 1.89 or newer.
 * Reject malformed authentication tags without panicking and avoid echoing
   malformed agent requests.
+* Package frbw as a Nix flake and add `frbw get --no-prompt` for unattended reads.
 * Add a macOS Developer ID signing and notarization command. A local test
   archive is not signed for distribution.
 

@@ -85,6 +85,15 @@ pub fn decrypt(
     entry_key: Option<&str>,
     org_id: Option<&str>,
 ) -> anyhow::Result<String> {
+    decrypt_with_prompt(cipherstring, entry_key, org_id, false)
+}
+
+pub fn decrypt_with_prompt(
+    cipherstring: &str,
+    entry_key: Option<&str>,
+    org_id: Option<&str>,
+    no_prompt: bool,
+) -> anyhow::Result<String> {
     let mut sock = connect()?;
     sock.send(&frbw::protocol::Request::new(
         get_environment(),
@@ -92,6 +101,7 @@ pub fn decrypt(
             cipherstring: cipherstring.to_string(),
             entry_key: entry_key.map(std::string::ToString::to_string),
             org_id: org_id.map(std::string::ToString::to_string),
+            no_prompt,
         },
     ))?;
 
@@ -173,6 +183,34 @@ pub fn seal_edit(entry: &frbw::db::Entry) -> anyhow::Result<String> {
 pub fn clipboard_store(text: &str) -> anyhow::Result<()> {
     simple_action(frbw::protocol::Action::ClipboardStore {
         text: text.to_string(),
+    })
+}
+
+#[cfg(feature = "tui")]
+pub fn vault_session() -> anyhow::Result<Option<String>> {
+    let mut sock = connect()?;
+    sock.set_timeout(std::time::Duration::from_millis(250))?;
+    sock.send(&frbw::protocol::Request::new(
+        get_environment(),
+        frbw::protocol::Action::VaultSession,
+    ))?;
+    match sock.recv()? {
+        frbw::protocol::Response::VaultSession { session } => Ok(session),
+        frbw::protocol::Response::Error { error } => {
+            Err(anyhow::anyhow!("{error}"))
+        }
+        _ => anyhow::bail!("unexpected session response from agent"),
+    }
+}
+
+#[cfg(all(feature = "tui", feature = "clipboard"))]
+pub fn clipboard_store_timed(
+    text: &str,
+    session: &str,
+) -> anyhow::Result<()> {
+    simple_action(frbw::protocol::Action::ClipboardStoreTimed {
+        text: text.to_string(),
+        session: session.to_string(),
     })
 }
 
