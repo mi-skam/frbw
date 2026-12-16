@@ -74,18 +74,22 @@ Avoid panicking when the caller disconnects.
 
 - [PR #332](https://github.com/doy/rbw/pull/332) — don't panic when sending error response to disconnected client
 
-Update locked dependencies and lint fixes. SSH signing is opt-in pending upstream fixes; preserve key comments.
+Update locked dependencies and lint fixes. 1.15.2 restores SSH signing by pinning the patched library revision. Test Ed25519 and RSA SHA-2 signatures and full key comments.
 
 - [PR #376](https://github.com/doy/rbw/pull/376) — Fix lints and RUSTSEC advisories
 - [PR #325](https://github.com/doy/rbw/pull/325) — chore: patch for `RUSTSEC-2026-0007` and `RUSTSEC-2026-0049`
 - [Issue #361](https://github.com/doy/rbw/issues/361) — Updating ssh-agent-lib.
 - [PR #313](https://github.com/doy/rbw/pull/313) — feat: don't truncate ssh key comments
 
-## P1 · next — needs fixtures or targeted reproduction
+## P1 · 1.15.2 — sealed vault items
 
-Obtain a synthetic modern Cloud vault and documented payload schema. Verify decryption, metadata round trips and mixed vaults before enabling writes; never silently skip affected entries.
+Verified the SDK v1 reference vector, mixed vault, encrypted cache, independent
+readback, creation and metadata-preserving edits locally. Confirm EU Cloud
+login and write acceptance on a disposable account before claiming live support.
 
 - [Issue #401](https://github.com/doy/rbw/issues/401) — Sync fails with "ciphers[0].name: invalid type: null, expected a string" on new Bitwarden accounts
+
+## P1 · next — needs fixtures or targeted reproduction
 
 Test email 2FA separately from new-device verification with a test mail sink. Reproduce EU and SSO login with test accounts.
 

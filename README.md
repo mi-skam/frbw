@@ -8,7 +8,8 @@ and [upstream triage and maintenance plan](docs/UPSTREAM.md).
 
 ## Installation
 
-Install `pinentry` and use current stable Rust. To build both executables:
+Install `pinentry` and use stable Rust (1.89 or newer for this checkout).
+To build both executables from the last published release:
 
 ```sh
 cargo install --locked --git https://github.com/mi-skam/frbw --tag 1.15.1
@@ -21,9 +22,9 @@ see [releases](https://github.com/mi-skam/frbw/releases). Keep `frbw` and
 ### Nix
 
 Run `nix run github:mi-skam/frbw -- --help` or build a local checkout with
-`nix build`. The package includes `frbw`, `frbw-agent`, and shell
-completions. It uses the default Cargo features (clipboard support, no
-SSH signing) and provides a terminal pinentry fallback.
+`nix build`. The package includes `frbw`, `frbw-agent`, the Git credential
+helper, and shell completions. It uses the default Cargo features (clipboard
+support and SSH signing) and provides a terminal pinentry fallback.
 
 To use frbw from another flake, add this input:
 
@@ -37,6 +38,10 @@ your target platform (for example, `"x86_64-linux"` or `"aarch64-darwin"`).
 The package is also available as `frbw.packages.${system}.frbw`. If you
 prefer to build with your own Nixpkgs, add `frbw.overlays.default` to your
 overlays and use `pkgs.frbw`.
+
+On macOS, use `frbw.packages.${system}.default.override { sharedAgent = true; }`
+(or `pkgs.frbw.override { sharedAgent = true; }` with the overlay) to use the
+same per-user agent socket across Nix shells with different `TMPDIR` values.
 
 ## Start with Vaultwarden
 
@@ -54,9 +59,23 @@ cache and agent sockets. Log in afresh; do not copy `rbw`'s token cache.
 `RBW_PROFILE` does not select a `frbw` vault. To switch back, run
 `frbw stop-agent` and use `rbw` as before.
 
-**Compatibility:** tested with Vaultwarden 1.37.5. Hosted Bitwarden accounts
-using the new single encrypted `data` payload with a null `name` are not
-supported yet ([upstream #401](https://github.com/doy/rbw/issues/401)).
+**Compatibility:** tested with Vaultwarden 1.37.5. This checkout also handles
+Bitwarden's v1 sealed `data` payload with a null `name` ([upstream #401](https://github.com/doy/rbw/issues/401)).
+The test suite uses a [Bitwarden SDK fixture](https://github.com/bitwarden/sdk-internal/blob/01be1a51aebc856862e0156e0beab386667c0b0b/crates/bitwarden-vault/src/cipher/blob/sealed.rs)
+and a local mixed vault, not a live Cloud account.
+
+* Logins, secure notes, cards, identities and SSH keys can be read in either
+  format. The existing editor updates login passwords and notes without
+  replacing unedited fields in the sealed document.
+* `add` and `generate` use sealed encryption if a personal sealed item is
+  present. Empty and legacy-only vaults keep the legacy creation format.
+* Locked sync checks the outer format, then defers authentication to unlock.
+  Unknown versions and unsupported sealed item types fail explicitly. Bank
+  accounts, passports and driver's licenses are not implemented as standalone
+  types. Test a disposable account before using hosted writes.
+
+For unattended jobs use `frbw get --no-prompt ITEM`: an absent or locked agent
+or an item requiring reprompt is an error, not a request for user input.
 
 ## Configuration
 
@@ -137,13 +156,11 @@ the instructions [here](https://bitwarden.com/help/article/personal-api-key/).
 
 ### SSH Agent
 
-SSH signing is opt-in. Build with `cargo install --locked --path . --features ssh-agent`
-using stable Rust. The optional dependencies are subject to
-[RUSTSEC-2026-0387](https://rustsec.org/advisories/RUSTSEC-2026-0387) and
-[RUSTSEC-2026-0620](https://rustsec.org/advisories/RUSTSEC-2026-0620).
-The default build excludes them and can still retrieve SSH key entries.
+SSH signing is enabled by default in this checkout. The previous 1.15.1
+release excluded it. The agent supports Ed25519 and RSA with SHA-2. To omit
+signing, build with `--no-default-features --features clipboard`.
 
-With that feature, `frbw-agent` includes an SSH agent for signing SSH authentication
+`frbw-agent` includes an SSH agent for signing SSH authentication
 challenges directly. To use it, ensure that frbw is running (in order to make
 it start handling ssh agent requests), and then point your SSH client to the
 SSH agent socket:
@@ -182,6 +199,28 @@ cargo build --locked --release
 FRBW_TEST_BIN=target/release python3 tools/vaultwarden-test.py
 ```
 
-The last step needs Docker and Python's `cryptography` package. It runs a
+The last step needs Docker, OpenSSH and Python's `cryptography` and `cbor2` packages. It runs a
 loopback-only Vaultwarden container with disposable storage, a temporary
 profile, and generated keys. It does not need your email, password or token.
+
+It tests a sealed-format fixture alongside a live Vaultwarden login, decodes
+updates independently, and exercises both signing algorithms with `ssh-add -T`.
+
+### macOS release packaging
+
+Run `tools/package-macos.sh --local` for a test-only zip without Developer ID
+signing. For distribution, install a **Developer ID Application** certificate
+and its private key in Keychain, then use an interactive Keychain profile:
+
+```sh
+xcrun notarytool store-credentials frbw-notary
+export FRBW_NOTARY_PROFILE=frbw-notary
+export FRBW_SIGN_IDENTITY='Developer ID Application: Your Name (TEAMID)'
+tools/package-macos.sh
+```
+
+The default command signs both binaries with the hardened runtime, submits
+the zip to Apple, waits for acceptance and checks Gatekeeper before placing
+the zip and checksum in `pkg/`. Standalone executables cannot carry stapled
+tickets; first verification may require internet access. Do not put signing
+keys, passwords or notary credentials in the repository.

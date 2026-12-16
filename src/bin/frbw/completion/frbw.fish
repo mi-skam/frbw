@@ -2,7 +2,7 @@ function __fish_frbw_get_completion_name
     set -l cmd (commandline -xpc)
     set -e cmd[1] # frbw
 
-    argparse -i folder= f/field= full raw clipboard i/ignorecase h/help l/list-fields -- $cmd
+    argparse -i folder= f/field= full raw clipboard i/ignorecase h/help l/list-fields no-prompt -- $cmd
     set -e argv[1] # get
 
     set -l candidates (command frbw list --fields name,folder,user)
@@ -57,7 +57,7 @@ function __fish_frbw_get_completion_fields
         set -e cmd[-1] # -f/--field
     end
 
-    argparse -i folder= f/field= full raw clipboard i/ignorecase h/help l/list-fields -- $cmd
+    argparse -i folder= f/field= full raw clipboard i/ignorecase h/help l/list-fields no-prompt -- $cmd
     set -e argv[1] # get
 
     if test (count $argv) -gt 0
@@ -68,6 +68,7 @@ end
 complete -f -c frbw -n '__fish_seen_subcommand_from get edit' -a '(__fish_frbw_get_completion_name)'
 
 # Complete options for `frbw get`
+complete -f -c frbw -n '__fish_seen_subcommand_from get' -l no-prompt -d 'Require an unlocked agent and refuse reprompt'
 complete -f -c frbw -n '__fish_seen_subcommand_from get' -s i -l ignorecase -d 'Ignore case'
 complete -f -c frbw -n '__fish_seen_subcommand_from get' -s f -l field -r -d 'Field to get' -a '(__fish_frbw_get_completion_fields)'
 complete -f -c frbw -n '__fish_seen_subcommand_from get' -s l -l list-fields -r -d 'List fields in this entry'

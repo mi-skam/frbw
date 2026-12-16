@@ -1394,8 +1394,13 @@ pub fn get(
     clipboard: bool,
     ignore_case: bool,
     list_fields: bool,
+    no_prompt: bool,
 ) -> anyhow::Result<()> {
-    unlock()?;
+    if no_prompt {
+        unlocked()?;
+    } else {
+        unlock()?;
+    }
 
     let db = load_db()?;
 
@@ -1406,7 +1411,7 @@ pub fn get(
     );
 
     let (_, decrypted) =
-        find_entry(&db, needle, user, folder, ignore_case)
+        find_entry(&db, needle, user, folder, ignore_case, no_prompt)
             .with_context(|| format!("couldn't find entry for '{desc}'"))?;
     if list_fields {
         decrypted.display_fields_list();
@@ -1536,7 +1541,7 @@ pub fn code(
     );
 
     let (_, decrypted) =
-        find_entry(&db, needle, user, folder, ignore_case)
+        find_entry(&db, needle, user, folder, ignore_case, false)
             .with_context(|| format!("couldn't find entry for '{desc}'"))?;
 
     if let DecryptedData::Login { totp, .. } = decrypted.data {
@@ -1561,7 +1566,43 @@ pub fn add(
     folder: Option<&str>,
 ) -> anyhow::Result<()> {
     unlock()?;
+    let contents = frbw::edit::edit("", HELP_PW)?;
+    let (password, notes) = parse_editor(&contents);
+    add_login(
+        name,
+        username,
+        uris,
+        folder,
+        password.as_deref(),
+        notes.as_deref(),
+    )
+}
 
+pub fn generate(
+    name: Option<&str>,
+    username: Option<&str>,
+    uris: &[(String, Option<frbw::api::UriMatchType>)],
+    folder: Option<&str>,
+    len: usize,
+    ty: frbw::pwgen::Type,
+) -> anyhow::Result<()> {
+    let password = frbw::pwgen::pwgen(ty, len);
+    println!("{password}");
+    if let Some(name) = name {
+        unlock()?;
+        add_login(name, username, uris, folder, Some(&password), None)?;
+    }
+    Ok(())
+}
+
+fn add_login(
+    name: &str,
+    username: Option<&str>,
+    uris: &[(String, Option<frbw::api::UriMatchType>)],
+    folder: Option<&str>,
+    password: Option<&str>,
+    notes: Option<&str>,
+) -> anyhow::Result<()> {
     let mut db = load_db()?;
     if db.user_id.is_none() {
         crate::actions::sync()
@@ -1573,31 +1614,6 @@ pub fn add(
     // populate these or error
     let mut access_token = db.access_token.as_ref().unwrap().clone();
     let mut refresh_token = db.refresh_token.as_ref().unwrap().clone();
-
-    let name = crate::actions::encrypt(name, None, None)?;
-
-    let username = username
-        .map(|username| crate::actions::encrypt(username, None, None))
-        .transpose()?;
-
-    let contents = frbw::edit::edit("", HELP_PW)?;
-
-    let (password, notes) = parse_editor(&contents);
-    let password = password
-        .map(|password| crate::actions::encrypt(&password, None, None))
-        .transpose()?;
-    let notes = notes
-        .map(|notes| crate::actions::encrypt(&notes, None, None))
-        .transpose()?;
-    let uris: Vec<_> = uris
-        .iter()
-        .map(|uri| {
-            Ok(frbw::db::Uri {
-                uri: crate::actions::encrypt(&uri.0, None, None)?,
-                match_type: uri.1,
-            })
-        })
-        .collect::<anyhow::Result<_>>()?;
 
     let mut folder_id = None;
     if let Some(folder_name) = folder {
@@ -1645,20 +1661,59 @@ pub fn add(
         }
     }
 
-    let (tokens, result) = frbw::actions::add(
-        &access_token,
-        &refresh_token,
-        &user_id,
-        &name,
-        &frbw::db::EntryData::Login {
-            username,
-            password,
-            uris,
+    // Never use an organization item to infer a personal vault's format.
+    let (tokens, result) = if db
+        .entries
+        .iter()
+        .any(|e| e.org_id.is_none() && e.sealed.is_some())
+    {
+        let (key, data) = crate::actions::seal_login(frbw::blob::NewLogin {
+            name: name.to_owned(),
+            username: username.map(str::to_owned),
+            password: password.map(str::to_owned),
+            notes: notes.map(str::to_owned),
+            uris: uris
+                .iter()
+                .map(|(uri, match_type)| frbw::db::Uri {
+                    uri: uri.clone(),
+                    match_type: *match_type,
+                })
+                .collect(),
+        })?;
+        frbw::actions::add_sealed(
+            &access_token,
+            &refresh_token,
+            &user_id,
+            folder_id.as_deref(),
+            &key,
+            &data,
+        )?
+    } else {
+        let encrypt = |s: &str| crate::actions::encrypt(s, None, None);
+        let data = frbw::db::EntryData::Login {
+            username: username.map(encrypt).transpose()?,
+            password: password.map(encrypt).transpose()?,
+            uris: uris
+                .iter()
+                .map(|(uri, match_type)| {
+                    Ok(frbw::db::Uri {
+                        uri: encrypt(uri)?,
+                        match_type: *match_type,
+                    })
+                })
+                .collect::<anyhow::Result<_>>()?,
             totp: None,
-        },
-        notes.as_deref(),
-        folder_id.as_deref(),
-    )?;
+        };
+        frbw::actions::add(
+            &access_token,
+            &refresh_token,
+            &user_id,
+            &encrypt(name)?,
+            &data,
+            notes.map(encrypt).transpose()?.as_deref(),
+            folder_id.as_deref(),
+        )?
+    };
     if let Some(tokens) = tokens {
         db.access_token = Some(tokens.access_token);
         if let Some(refresh_token) = tokens.refresh_token {
@@ -1669,123 +1724,6 @@ pub fn add(
     result?;
 
     crate::actions::sync()?;
-
-    Ok(())
-}
-
-pub fn generate(
-    name: Option<&str>,
-    username: Option<&str>,
-    uris: &[(String, Option<frbw::api::UriMatchType>)],
-    folder: Option<&str>,
-    len: usize,
-    ty: frbw::pwgen::Type,
-) -> anyhow::Result<()> {
-    let password = frbw::pwgen::pwgen(ty, len);
-    println!("{password}");
-
-    if let Some(name) = name {
-        unlock()?;
-
-        let mut db = load_db()?;
-        if db.user_id.is_none() {
-            crate::actions::sync().context(
-                "failed to sync user id before generating a passphrase",
-            )?;
-            db = load_db()?;
-        }
-        let user_id = user_id(&db)?.to_string();
-        // unwrap is safe here because the call to unlock above is guaranteed
-        // to populate these or error
-        let mut access_token = db.access_token.as_ref().unwrap().clone();
-        let mut refresh_token = db.refresh_token.as_ref().unwrap().clone();
-
-        let name = crate::actions::encrypt(name, None, None)?;
-        let username = username
-            .map(|username| crate::actions::encrypt(username, None, None))
-            .transpose()?;
-        let password = crate::actions::encrypt(&password, None, None)?;
-        let uris: Vec<_> = uris
-            .iter()
-            .map(|uri| {
-                Ok(frbw::db::Uri {
-                    uri: crate::actions::encrypt(&uri.0, None, None)?,
-                    match_type: uri.1,
-                })
-            })
-            .collect::<anyhow::Result<_>>()?;
-
-        let mut folder_id = None;
-        if let Some(folder_name) = folder {
-            let (tokens, folders) =
-                frbw::actions::list_folders(&access_token, &refresh_token)?;
-            if let Some(tokens) = tokens {
-                access_token = tokens.access_token;
-                db.access_token = Some(access_token.clone());
-                if let Some(new_refresh_token) = tokens.refresh_token {
-                    refresh_token = new_refresh_token;
-                    db.refresh_token = Some(refresh_token.clone());
-                }
-                save_db(&db)?;
-            }
-
-            let folders: Vec<(String, String)> = folders?
-                .iter()
-                .cloned()
-                .map(|(id, name)| {
-                    Ok((id, crate::actions::decrypt(&name, None, None)?))
-                })
-                .collect::<anyhow::Result<_>>()?;
-
-            for (id, name) in folders {
-                if name == folder_name {
-                    folder_id = Some(id);
-                }
-            }
-            if folder_id.is_none() {
-                let (tokens, id) = frbw::actions::create_folder(
-                    &access_token,
-                    &refresh_token,
-                    &crate::actions::encrypt(folder_name, None, None)?,
-                )?;
-                if let Some(tokens) = tokens {
-                    access_token = tokens.access_token;
-                    db.access_token = Some(access_token.clone());
-                    if let Some(new_refresh_token) = tokens.refresh_token {
-                        refresh_token = new_refresh_token;
-                        db.refresh_token = Some(refresh_token.clone());
-                    }
-                    save_db(&db)?;
-                }
-                folder_id = Some(id?);
-            }
-        }
-
-        let (tokens, result) = frbw::actions::add(
-            &access_token,
-            &refresh_token,
-            &user_id,
-            &name,
-            &frbw::db::EntryData::Login {
-                username,
-                password: Some(password),
-                uris,
-                totp: None,
-            },
-            None,
-            folder_id.as_deref(),
-        )?;
-        if let Some(tokens) = tokens {
-            db.access_token = Some(tokens.access_token);
-            if let Some(refresh_token) = tokens.refresh_token {
-                db.refresh_token = Some(refresh_token);
-            }
-            save_db(&db)?;
-        }
-        result?;
-
-        crate::actions::sync()?;
-    }
 
     Ok(())
 }
@@ -1815,7 +1753,7 @@ pub fn edit(
     );
 
     let (mut entry, decrypted) =
-        find_entry(&db, name, username, folder, ignore_case)
+        find_entry(&db, name, username, folder, ignore_case, false)
             .with_context(|| format!("couldn't find entry for '{desc}'"))?;
 
     anyhow::ensure!(
@@ -1930,6 +1868,9 @@ pub fn edit(
     entry.data = data;
     entry.notes = notes;
     entry.history = history;
+    if entry.sealed.is_some() {
+        entry.sealed = Some(crate::actions::seal_edit(&entry)?);
+    }
     let (tokens, result) =
         frbw::actions::edit(access_token, refresh_token, &user_id, &entry)?;
     if let Some(tokens) = tokens {
@@ -1963,8 +1904,9 @@ pub fn remove(
         name
     );
 
-    let (entry, _) = find_entry(&db, name, username, folder, ignore_case)
-        .with_context(|| format!("couldn't find entry for '{desc}'"))?;
+    let (entry, _) =
+        find_entry(&db, name, username, folder, ignore_case, false)
+            .with_context(|| format!("couldn't find entry for '{desc}'"))?;
 
     let (tokens, result) =
         frbw::actions::remove(access_token, refresh_token, &entry.id)?;
@@ -1998,8 +1940,9 @@ pub fn history(
         name
     );
 
-    let (_, decrypted) = find_entry(&db, name, username, folder, ignore_case)
-        .with_context(|| format!("couldn't find entry for '{desc}'"))?;
+    let (_, decrypted) =
+        find_entry(&db, name, username, folder, ignore_case, false)
+            .with_context(|| format!("couldn't find entry for '{desc}'"))?;
     for history in decrypted.history {
         println!("{}: {}", history.last_used_date, history.password);
     }
@@ -2090,11 +2033,19 @@ fn find_entry(
     username: Option<&str>,
     folder: Option<&str>,
     ignore_case: bool,
+    no_prompt: bool,
 ) -> anyhow::Result<(frbw::db::Entry, DecryptedCipher)> {
+    let decrypt = |entry: &frbw::db::Entry| {
+        anyhow::ensure!(
+            !no_prompt || !entry.master_password_reprompt(),
+            "entry requires reprompt"
+        );
+        decrypt_cipher(entry)
+    };
     if let Needle::Uuid(uuid, s) = needle {
         for cipher in &db.entries {
             if uuid::Uuid::parse_str(&cipher.id) == Ok(uuid) {
-                return Ok((cipher.clone(), decrypt_cipher(cipher)?));
+                return Ok((cipher.clone(), decrypt(cipher)?));
             }
         }
         needle = Needle::Name(s);
@@ -2110,7 +2061,7 @@ fn find_entry(
         .collect::<anyhow::Result<_>>()?;
     let (entry, _) =
         find_entry_raw(&ciphers, &needle, username, folder, ignore_case)?;
-    let decrypted_entry = decrypt_cipher(&entry)?;
+    let decrypted_entry = decrypt(&entry)?;
     Ok((entry, decrypted_entry))
 }
 
@@ -4245,6 +4196,7 @@ mod test {
                 notes: None,
                 history: vec![],
                 key: None,
+                sealed: None,
                 revision_date: None,
                 favorite: false,
                 login_extra: serde_json::Map::default(),

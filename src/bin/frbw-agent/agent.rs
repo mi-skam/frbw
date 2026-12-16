@@ -170,6 +170,32 @@ async fn handle_request(
             .await?;
             true
         }
+        frbw::protocol::Action::SealLogin { login } => {
+            let (key, data) = {
+                let state = state.lock().await;
+                frbw::blob::create(
+                    login,
+                    state.key(None).ok_or_else(|| {
+                        anyhow::anyhow!("missing vault key")
+                    })?,
+                )?
+            };
+            sock.send(&frbw::protocol::Response::SealedLogin { key, data })
+                .await?;
+            true
+        }
+        frbw::protocol::Action::SealEdit { entry } => {
+            let cipherstring = {
+                let state = state.lock().await;
+                let key = state
+                    .key(entry.org_id.as_deref())
+                    .ok_or_else(|| anyhow::anyhow!("missing vault key"))?;
+                frbw::blob::edit(entry, key)?
+            };
+            sock.send(&frbw::protocol::Response::Encrypt { cipherstring })
+                .await?;
+            true
+        }
         frbw::protocol::Action::Encrypt {
             plaintext,
             entry_key,

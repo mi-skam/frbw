@@ -6,6 +6,7 @@
   installShellFiles,
   makeWrapper,
   pinentry-curses,
+  sharedAgent ? false,
 }:
 
 rustPlatform.buildRustPackage {
@@ -24,7 +25,7 @@ rustPlatform.buildRustPackage {
     ];
   };
 
-  cargoLock.lockFile = ./Cargo.lock;
+  cargoHash = "sha256-4t1h7lM4HDDv3geH1TiIYjrBTqEdZYssOwhVQng2GPc=";
 
   nativeBuildInputs = [
     installShellFiles
@@ -39,12 +40,18 @@ rustPlatform.buildRustPackage {
     installShellCompletion --cmd frbw \
       --bash <("$out/bin/frbw" gen-completions bash) \
       --fish <("$out/bin/frbw" gen-completions fish) \
+      --nushell <("$out/bin/frbw" gen-completions nushell) \
       --zsh <("$out/bin/frbw" gen-completions zsh)
   '';
 
   postFixup = ''
-    wrapProgram "$out/bin/frbw" --set-default FRBW_AGENT "$out/bin/frbw-agent"
-    wrapProgram "$out/bin/frbw-agent" --suffix PATH : "${pinentry-curses}/bin"
+    agentArgs=()
+    ${lib.optionalString (sharedAgent && stdenv.hostPlatform.isDarwin) ''
+      # Use the per-user temp directory for both client and agent.
+      agentArgs+=(--run 'TMPDIR=$(/usr/bin/getconf DARWIN_USER_TEMP_DIR) || exit 1; export TMPDIR')
+    ''}
+    wrapProgram "$out/bin/frbw" --set-default FRBW_AGENT "$out/bin/frbw-agent" "''${agentArgs[@]}"
+    wrapProgram "$out/bin/frbw-agent" --suffix PATH : "${pinentry-curses}/bin" "''${agentArgs[@]}"
   '';
 
   meta = {

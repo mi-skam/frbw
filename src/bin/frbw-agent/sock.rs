@@ -36,12 +36,12 @@ impl Sock {
     {
         let Self(sock) = self;
         let mut buf = tokio::io::BufStream::new(sock);
-        let mut line = String::new();
+        let mut line = zeroize::Zeroizing::new(String::new());
         buf.read_line(&mut line)
             .await
             .context("failed to read message from socket")?;
         Ok(serde_json::from_str(&line)
-            .map_err(|e| format!("failed to parse message '{line}': {e}")))
+            .map_err(|_| "invalid agent request".to_owned()))
     }
 }
 

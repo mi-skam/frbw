@@ -31,7 +31,7 @@ impl CipherString {
         }
 
         let ty = parts[0].as_bytes();
-        if ty.len() != 1 {
+        if ty.len() != 1 || !ty[0].is_ascii_digit() {
             return Err(Error::UnimplementedCipherStringType {
                 ty: parts[0].to_string(),
             });
@@ -225,7 +225,7 @@ fn decrypt_common_symmetric(
         key.update(iv);
         key.update(ciphertext);
 
-        if key.verify(mac.into()).is_err() {
+        if key.verify_slice(mac).is_err() {
             return Err(Error::InvalidMac);
         }
     }

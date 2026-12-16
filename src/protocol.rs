@@ -184,6 +184,12 @@ pub enum Action {
         entry_key: Option<String>,
         org_id: Option<String>,
     },
+    SealLogin {
+        login: crate::blob::NewLogin,
+    },
+    SealEdit {
+        entry: Box<crate::db::Entry>,
+    },
     ClipboardStore {
         text: String,
     },
@@ -194,6 +200,7 @@ pub enum Action {
 #[derive(serde::Serialize, serde::Deserialize, Debug)]
 #[serde(tag = "type")]
 pub enum Response {
+    SealedLogin { key: String, data: String },
     Ack,
     Error { error: String },
     Decrypt { plaintext: String },

@@ -84,6 +84,11 @@ enum Opt {
         clipboard: bool,
         #[structopt(short, long, help = "List fields in this entry")]
         list_fields: bool,
+        #[arg(
+            long,
+            help = "Require an unlocked agent and refuse entries that require reprompt"
+        )]
+        no_prompt: bool,
     },
 
     #[command(about = "Search for entries")]
@@ -347,6 +352,7 @@ fn main() {
             #[cfg(feature = "clipboard")]
             clipboard,
             list_fields,
+            no_prompt,
         } => commands::get(
             find_args.needle.clone(),
             find_args.user.as_deref(),
@@ -360,6 +366,7 @@ fn main() {
             false,
             find_args.ignorecase,
             list_fields,
+            no_prompt,
         ),
         Opt::Search {
             term,
