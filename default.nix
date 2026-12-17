@@ -3,6 +3,7 @@
   stdenv,
   rustPlatform,
   bash,
+  gnused,
   installShellFiles,
   makeWrapper,
   pinentry-curses,
@@ -52,6 +53,8 @@ rustPlatform.buildRustPackage {
     ''}
     wrapProgram "$out/bin/frbw" --set-default FRBW_AGENT "$out/bin/frbw-agent" "''${agentArgs[@]}"
     wrapProgram "$out/bin/frbw-agent" --suffix PATH : "${pinentry-curses}/bin" "''${agentArgs[@]}"
+    # The helper's sed script and its frbw calls come from this closure, not the system's.
+    wrapProgram "$out/bin/git-credential-frbw" --prefix PATH : "${lib.makeBinPath [ gnused ]}:$out/bin"
   '';
 
   meta = {
