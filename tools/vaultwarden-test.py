@@ -360,7 +360,9 @@ TOKEN = {{ description = "Synthetic", providers = ["operator_secret_store"] }}
         cmd = ['secretspec', operation, '--profile', profile, '--provider', 'operator_secret_store', key]
         if value is not None:
             cmd += ['--from-file', '-']
-        result = subprocess.run(cmd, cwd=root, env=env, input=value or b'', capture_output=True, timeout=30)
+        # SecretSpec demands a reason when it detects a coding agent.
+        result = subprocess.run(cmd, cwd=root, env=dict(env, SECRETSPEC_REASON='frbw integration test'),
+                                input=value or b'', capture_output=True, timeout=30)
         assert (result.returncode != 0) == fails, (operation, profile, result.returncode)
         if value is not None:
             assert value not in result.stdout + result.stderr

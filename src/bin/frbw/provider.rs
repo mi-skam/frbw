@@ -143,7 +143,7 @@ fn read(title: &str) -> anyhow::Result<Option<String>> {
 fn write(title: &str, value: &str) -> anyhow::Result<()> {
     // Serialize local writers, including the read-before-create and readback.
     let lock = std::fs::File::open(frbw::dirs::config_file())?;
-    lock.try_lock()?;
+    lock.lock()?;
     actions::sync()?;
     let mut db = commands::load_db()?;
     let access = db.access_token.as_deref().context("not logged in")?;
