@@ -1093,6 +1093,13 @@ pub async fn find_ssh_private_key(
     state: std::sync::Arc<tokio::sync::Mutex<crate::state::State>>,
     request_public_key: ssh_agent_lib::ssh_key::PublicKey,
 ) -> anyhow::Result<ssh_agent_lib::ssh_key::PrivateKey> {
+    use frbw::config::SshApproval;
+    use ssh_agent_lib::ssh_key::HashAlg;
+    let config = frbw::config::Config::load_async().await?;
+    let fingerprint =
+        request_public_key.fingerprint(HashAlg::Sha256).to_string();
+    let approval = config.ssh_agent.approval(&fingerprint);
+    anyhow::ensure!(approval != SshApproval::Deny, "key disabled for SSH");
     let environment = {
         let state = state.lock().await;
         state.set_timeout();
@@ -1100,6 +1107,7 @@ pub async fn find_ssh_private_key(
     };
     unlock_state(state.clone(), &environment).await?;
 
+    let session = state.lock().await.session;
     let request_bytes = request_public_key.to_bytes();
 
     let db = load_db().await?;
@@ -1136,6 +1144,14 @@ pub async fn find_ssh_private_key(
                         anyhow::anyhow!("Matching entry has no private key")
                     })?;
 
+                if approval == SshApproval::Confirm {
+                    crate::ssh_agent::confirm(
+                        &config.pinentry,
+                        &environment,
+                        &fingerprint,
+                    )
+                    .await?;
+                }
                 let private_key_plaintext = decrypt_cipher(
                     state.clone(),
                     &environment,
@@ -1146,10 +1162,19 @@ pub async fn find_ssh_private_key(
                 )
                 .await?;
 
-                return ssh_agent_lib::ssh_key::PrivateKey::from_openssh(
+                let key = ssh_agent_lib::ssh_key::PrivateKey::from_openssh(
                     private_key_plaintext,
-                )
-                .map_err(anyhow::Error::new);
+                )?;
+                anyhow::ensure!(
+                    key.public_key().key_data()
+                        == request_public_key.key_data(),
+                    "SSH key mismatch"
+                );
+                anyhow::ensure!(
+                    state.lock().await.session == session,
+                    "SSH session changed"
+                );
+                return Ok(key);
             }
         }
     }
