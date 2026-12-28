@@ -1,5 +1,18 @@
 # Changelog
 
+## [frbw 1.17.0] - 2026-12-28
+
+* **SSH behavior change:** require pinentry confirmation for each signature by
+  default. Configure `confirm`, `deny` or `allow` per SHA256 fingerprint in
+  `ssh_agent`. Denied keys are hidden and cannot sign. Restart the agent after
+  upgrading; unattended jobs need an explicit policy. [#3](https://github.com/mi-skam/frbw/pull/3)
+* Add `frbw provider` for SecretSpec 0.21. Read and write personal secure
+  notes using the existing hidden `value` field and the unlocked frbw agent.
+  Verify writes after sync and preserve unrelated fields. [#2](https://github.com/mi-skam/frbw/pull/2)
+* Make `git-credential-frbw` work with BSD sed on macOS and use the packaged
+  tools in Nix. [#1](https://github.com/mi-skam/frbw/pull/1)
+* Unlock zeroized memory before freeing it to avoid a panic on musl.
+
 ## [frbw 1.16.0] - 2026-12-16
 
 * Add `frbw tui`, a terminal-only vault browser adapted from rylos/rbw.
