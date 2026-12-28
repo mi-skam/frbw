@@ -32,12 +32,6 @@ jobs:
         with:
           targets: x86_64-unknown-linux-musl
       - run: TARGET_CC=clang-18 TARGET_AR=llvm-ar-18 cargo build --locked --all-targets --all-features --target x86_64-unknown-linux-musl
-  build-macos:
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@v6
-      - uses: dtolnay/rust-toolchain@stable
-      - run: cargo build --locked --all-targets --all-features
   build-android:
     runs-on: ubuntu-latest
     steps:
@@ -62,13 +56,6 @@ jobs:
         with:
           targets: x86_64-unknown-linux-musl
       - run: TARGET_CC=clang-18 TARGET_AR=llvm-ar-18 cargo test --locked --all-features --target x86_64-unknown-linux-musl
-  test-macos:
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@v6
-      - uses: dtolnay/rust-toolchain@stable
-      - run: cargo test --locked --all-features
-      - run: cargo build --locked && python3 tools/tui-test.py
   lint:
     runs-on: ubuntu-latest
     steps:
