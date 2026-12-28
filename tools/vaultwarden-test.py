@@ -134,10 +134,87 @@ def keyed_item(url, home, vault, cli, env):
                     keyFingerprint=encrypt(item, b'test'))))
         path.unlink()
         cli('sync')
-        assert public.read_bytes().strip() in subprocess.check_output(['ssh-add', '-L'], env=ssh_env)
-        subprocess.run(['ssh-add', '-T', public], env=ssh_env, check=True, timeout=15)
+        exercise_signing(public, ssh_env, cli)
         cli('rm', kind)
         print(kind, 'agent signing passed')
+
+
+def exercise_signing(public, env, cli):
+    home = public.parent
+    prompt = home / 'confirmation'
+    answer = home / 'answer'
+    fingerprint = subprocess.check_output(
+        ['ssh-keygen', '-lf', public, '-E', 'sha256'], env=env, text=True).split()[1]
+
+    def identities():
+        listing = subprocess.run(['ssh-add', '-L'], env=env, capture_output=True, timeout=15)
+        assert listing.returncode in (0, 1)
+        return listing.stdout
+
+    def sign(response, allowed, prompted=True):
+        prompt.unlink(missing_ok=True)
+        answer.write_text(response + '\n')
+        result = subprocess.run(['ssh-add', '-T', public], env=env, capture_output=True, timeout=15)
+        assert (result.returncode == 0) == allowed, response
+        assert prompt.exists() == prompted
+        if prompted:
+            assert prompt.read_text().splitlines() == [f'SETDESC Allow one SSH signature with key {fingerprint}?']
+
+    prompt.unlink(missing_ok=True)
+    assert public.read_bytes().strip() in identities()
+    assert not prompt.exists()
+    sign('yes', True)
+    sign('cancel', False)
+    sign('malformed', False)
+    sign('closed', False)
+    sign('yes', True)
+    if public.stem == 'ed25519':
+        repo = home / 'signed'
+        git_env = dict(env, GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM='1')
+        subprocess.run(['git', 'init', '-q', repo], env=git_env, check=True)
+        signers = home / 'signers'
+        signers.write_bytes(b'agent@example.test ' + public.read_bytes())
+        git = ['git', '-C', repo, '-c', 'user.name=Agent', '-c', 'user.email=agent@example.test',
+               '-c', 'gpg.format=ssh', '-c', f'user.signingkey={public}',
+               '-c', f'gpg.ssh.allowedSignersFile={signers}']
+        prompt.unlink()
+        subprocess.run(git + ['commit', '-q', '--allow-empty', '-S', '-m', 'fixture'],
+                       env=git_env, check=True, timeout=15)
+        assert prompt.exists()
+        subprocess.run(git + ['verify-commit', 'HEAD'], env=git_env, check=True, capture_output=True)
+
+        # Approval cannot survive a lock, even if the vault is unlocked again.
+        prompt.unlink()
+        answer.write_text('wait\n')
+        pending = subprocess.Popen(['ssh-add', '-T', public], env=env, stderr=subprocess.DEVNULL)
+        try:
+            for _ in range(100):
+                if prompt.exists():
+                    break
+                time.sleep(0.05)
+            assert prompt.exists()
+            cli('lock')
+            cli('unlock')
+            (home / 'resume').touch()
+            assert pending.wait(timeout=15) != 0
+        finally:
+            pending.kill()
+            pending.wait()
+
+    def policy(default, rule):
+        cli('config', 'set', 'ssh_agent', json.dumps({'default': default, 'keys': {fingerprint: rule}}))
+        cli('unlock')
+
+    cli('config', 'set', 'ssh_agent', '{"keys":{"invalid":"allow"}}', fails=True)
+    policy('confirm', 'deny')
+    assert public.read_bytes().strip() not in identities()
+    sign('yes', False, prompted=False)
+    policy('deny', 'allow')
+    assert public.read_bytes().strip() in identities()
+    sign('cancel', True, prompted=False)
+    cli('config', 'unset', 'ssh_agent')
+    cli('unlock')
+    sign('cancel', False)
 
 
 def mixed_vault(url, home, vault, cli):
@@ -273,6 +350,19 @@ def test(url, home, vault):
     pin = Path(home) / 'pinentry'
     pin.write_text('#!/bin/sh\n: > "$HOME/prompted"\necho OK\nwhile read -r line; do\n'
                    f'  if [ "$line" = GETPIN ]; then echo D {PASSWORD.decode()}; fi\n'
+                   '  case "$line" in\n'
+                   '    SETDESC*) desc=$line ;;\n'
+                   '    CONFIRM)\n'
+                   '      echo "$desc" >> "$HOME/confirmation"\n'
+                   '      read -r answer < "$HOME/answer" || exit 1\n'
+                   '      case "$answer" in\n'
+                   '        yes) echo "S TEST" ;;\n'
+                   '        wait) while [ ! -f "$HOME/resume" ]; do sleep 0.1; done ;;\n'
+                   '        closed) exit 0 ;;\n'
+                   '        malformed) echo OKAY; exit 0 ;;\n'
+                   '        *) echo "ERR 83886179 cancelled"; exit 0 ;;\n'
+                   '      esac ;;\n'
+                   '  esac\n'
                    '  echo OK\ndone\n')
     pin.chmod(0o700)
     try:

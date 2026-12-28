@@ -1,8 +1,68 @@
+use anyhow::{ensure, Context as _};
+use frbw::config::{Config, SshApproval};
 use signature::Signer as _;
 use ssh_agent_lib::ssh_key::HashAlg;
+use tokio::io::{AsyncBufReadExt as _, AsyncWriteExt as _, BufReader};
 
 const SSH_AGENT_RSA_SHA2_256: u32 = 2;
 const SSH_AGENT_RSA_SHA2_512: u32 = 4;
+
+// A separate pinentry per signature. No payload, vault label or client-supplied
+// comment enters the Assuan command stream.
+pub async fn confirm(
+    pinentry: &str,
+    environment: &frbw::protocol::Environment,
+    fingerprint: &str,
+) -> anyhow::Result<()> {
+    static PROMPT: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+    let _guard = PROMPT
+        .try_lock()
+        .context("SSH confirmation already active")?;
+    tokio::time::timeout(std::time::Duration::from_secs(60), async {
+        let mut child = frbw::pinentry::command(pinentry, environment, true)
+            .kill_on_drop(true)
+            .spawn()?;
+        let mut input =
+            child.stdin.take().context("missing pinentry input")?;
+        let mut output = BufReader::new(
+            child.stdout.take().context("missing pinentry output")?,
+        )
+        .lines();
+        let description = format!(
+            "SETDESC Allow one SSH signature with key {fingerprint}?"
+        );
+        for command in [
+            "",
+            "SETTITLE frbw SSH agent",
+            &description,
+            "SETOK Sign once",
+            "SETCANCEL Deny",
+            "CONFIRM",
+        ] {
+            if !command.is_empty() {
+                input.write_all(command.as_bytes()).await?;
+                input.write_all(b"\n").await?;
+            }
+            loop {
+                let line =
+                    output.next_line().await?.context("pinentry closed")?;
+                if line.starts_with("S ") || line.starts_with('#') {
+                    continue;
+                }
+                ensure!(
+                    line == "OK" || line.starts_with("OK "),
+                    "SSH signing not confirmed"
+                );
+                break;
+            }
+        }
+        drop(input);
+        ensure!(child.wait().await?.success(), "pinentry failed");
+        Ok::<(), anyhow::Error>(())
+    })
+    .await
+    .context("SSH confirmation timed out")?
+}
 
 #[derive(Clone)]
 pub struct SshAgent {
@@ -36,22 +96,29 @@ impl ssh_agent_lib::agent::Session for SshAgent {
         Vec<ssh_agent_lib::proto::Identity>,
         ssh_agent_lib::error::AgentError,
     > {
-        crate::actions::get_ssh_public_keys(self.state.clone())
+        let policy = Config::load_async()
             .await
-            .map_err(|e| ssh_agent_lib::error::AgentError::Other(e.into()))?
-            .into_iter()
-            .map(|p| {
-                p.parse::<ssh_agent_lib::ssh_key::PublicKey>()
-                    .map(|pk| ssh_agent_lib::proto::Identity {
-                        credential:
-                            ssh_agent_lib::proto::PublicCredential::Key(
-                                pk.key_data().clone(),
-                            ),
-                        comment: pk.comment().to_string(),
-                    })
-                    .map_err(ssh_agent_lib::error::AgentError::other)
-            })
-            .collect()
+            .map_err(ssh_agent_lib::error::AgentError::other)?
+            .ssh_agent;
+        let keys = crate::actions::get_ssh_public_keys(self.state.clone())
+            .await
+            .map_err(|e| ssh_agent_lib::error::AgentError::Other(e.into()))?;
+        let mut identities = Vec::new();
+        for key in keys {
+            let pk = key
+                .parse::<ssh_agent_lib::ssh_key::PublicKey>()
+                .map_err(ssh_agent_lib::error::AgentError::other)?;
+            let fingerprint = pk.fingerprint(HashAlg::Sha256).to_string();
+            if policy.approval(&fingerprint) != SshApproval::Deny {
+                identities.push(ssh_agent_lib::proto::Identity {
+                    credential: ssh_agent_lib::proto::PublicCredential::Key(
+                        pk.key_data().clone(),
+                    ),
+                    comment: pk.comment().to_string(),
+                });
+            }
+        }
+        Ok(identities)
     }
 
     async fn sign(

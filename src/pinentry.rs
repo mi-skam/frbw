@@ -4,14 +4,11 @@ use std::convert::TryFrom as _;
 
 use tokio::io::AsyncWriteExt as _;
 
-pub async fn getpin(
+pub fn command(
     pinentry: &str,
-    prompt: &str,
-    desc: &str,
-    err: Option<&str>,
     environment: &crate::protocol::Environment,
     grab: bool,
-) -> Result<crate::locked::Password> {
+) -> tokio::process::Command {
     let mut opts = tokio::process::Command::new(pinentry);
     opts.stdin(std::process::Stdio::piped())
         .stdout(std::process::Stdio::piped());
@@ -42,6 +39,18 @@ pub async fn getpin(
     }
     opts.envs(env_vars);
 
+    opts
+}
+
+pub async fn getpin(
+    pinentry: &str,
+    prompt: &str,
+    desc: &str,
+    err: Option<&str>,
+    environment: &crate::protocol::Environment,
+    grab: bool,
+) -> Result<crate::locked::Password> {
+    let mut opts = command(pinentry, environment, grab);
     let mut child = opts.spawn().map_err(|source| Error::Spawn { source })?;
     // unwrap is safe because we specified stdin as piped in the command opts
     // above

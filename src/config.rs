@@ -4,6 +4,65 @@ use std::io::{Read as _, Write as _};
 
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 
+#[derive(
+    Clone,
+    Copy,
+    Debug,
+    Default,
+    PartialEq,
+    Eq,
+    serde::Serialize,
+    serde::Deserialize,
+)]
+#[serde(rename_all = "lowercase")]
+pub enum SshApproval {
+    #[default]
+    Confirm,
+    Allow,
+    Deny,
+}
+
+#[derive(Debug, Default, serde::Serialize, serde::Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct SshPolicy {
+    pub default: SshApproval,
+    #[serde(deserialize_with = "ssh_rules")]
+    pub keys: std::collections::BTreeMap<String, SshApproval>,
+}
+
+fn ssh_rules<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> std::result::Result<
+    std::collections::BTreeMap<String, SshApproval>,
+    D::Error,
+> {
+    use base64::Engine as _;
+    use serde::Deserialize as _;
+    let rules =
+        std::collections::BTreeMap::<String, SshApproval>::deserialize(
+            deserializer,
+        )?;
+    for key in rules.keys() {
+        let valid = key.strip_prefix("SHA256:").is_some_and(|s| {
+            base64::engine::general_purpose::STANDARD_NO_PAD
+                .decode(s)
+                .is_ok_and(|bytes| bytes.len() == 32)
+        });
+        if !valid {
+            return Err(serde::de::Error::custom(
+                "expected an OpenSSH SHA256 fingerprint",
+            ));
+        }
+    }
+    Ok(rules)
+}
+
+impl SshPolicy {
+    pub fn approval(&self, fingerprint: &str) -> SshApproval {
+        self.keys.get(fingerprint).copied().unwrap_or(self.default)
+    }
+}
+
 #[derive(serde::Serialize, serde::Deserialize, Debug)]
 pub struct Config {
     pub email: Option<String>,
@@ -18,6 +77,8 @@ pub struct Config {
     pub sync_interval: u64,
     #[serde(default = "default_pinentry")]
     pub pinentry: String,
+    #[serde(default)]
+    pub ssh_agent: SshPolicy,
     pub client_cert_path: Option<std::path::PathBuf>,
     // backcompat, no longer generated in new configs
     #[serde(skip_serializing)]
@@ -36,6 +97,7 @@ impl Default for Config {
             lock_timeout: default_lock_timeout(),
             sync_interval: default_sync_interval(),
             pinentry: default_pinentry(),
+            ssh_agent: SshPolicy::default(),
             client_cert_path: None,
             device_id: None,
         }

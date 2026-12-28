@@ -104,6 +104,7 @@ configuration options:
 * `pinentry`: The
   [pinentry](https://www.gnupg.org/related_software/pinentry/index.html)
   executable to use. Defaults to `pinentry`.
+* `ssh_agent`: Signing policy for the SSH agent, described [below](#ssh-agent).
 * `client_cert_path`: Path to a PEM-encoded client certificate file to use for
   mutual TLS (mTLS) authentication with the Bitwarden server. If unset, no
   client certificate is used.
@@ -203,6 +204,39 @@ export SSH_AUTH_SOCK="$XDG_RUNTIME_DIR/frbw/ssh-agent-socket"
 
 If you're using a profile, the socket will be located at
 `"$XDG_RUNTIME_DIR/frbw-<profile>/ssh-agent-socket"`.
+
+**Upgrade note:** previously an unlocked agent signed without confirmation.
+Now the default is `confirm` for every signature, including Git signing.
+Restart the agent after upgrading. The configured pinentry must support
+`CONFIRM`; vault unlock and any item password reprompt are separate.
+
+The `ssh_agent` setting has a `default` rule and optional `keys` overrides
+indexed by OpenSSH SHA256 fingerprint. For example, expose only one key and
+require approval for each use:
+
+```sh
+fingerprint=$(ssh-keygen -lf ./work.pub -E sha256 | awk '{print $2}')
+frbw config set ssh_agent "{\"default\":\"deny\",\"keys\":{\"$fingerprint\":\"confirm\"}}"
+frbw unlock
+```
+
+`config set` replaces the whole policy. `frbw config unset ssh_agent` restores
+confirmation for every key. Each rule is one of:
+
+* `confirm`: show the fingerprint in pinentry. **Sign once** authorizes only
+  the pending signature. Cancellation, prompt failure, a 60-second timeout,
+  or locking the vault invalidates the request. Another confirmation request
+  during a prompt is refused rather than queued.
+* `deny`: omit the key from the identity list and reject direct signing
+  requests, even if the caller already knows the public key.
+* `allow`: skip the extra confirmation. Any client with access to the agent
+  socket can request signatures with this key while the vault is unlocked.
+  Use this only for keys intended for unattended use.
+
+The agent cannot reliably identify the requesting program or SSH destination.
+Only approve a signature you initiated. These rules apply to the SSH socket,
+not to vault reads through the normal `frbw` client. Do not share either
+socket with untrusted processes.
 
 ### 2FA support
 

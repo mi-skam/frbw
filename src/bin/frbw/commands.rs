@@ -1242,9 +1242,21 @@ pub fn config_show() -> anyhow::Result<()> {
     Ok(())
 }
 
+// A malformed signing policy must not disappear on an unrelated config edit.
+fn config_for_edit() -> anyhow::Result<frbw::config::Config> {
+    match frbw::config::Config::load() {
+        Ok(config) => Ok(config),
+        Err(frbw::error::Error::LoadConfig { source, .. })
+            if source.kind() == std::io::ErrorKind::NotFound =>
+        {
+            Ok(frbw::config::Config::new())
+        }
+        Err(error) => Err(error.into()),
+    }
+}
+
 pub fn config_set(key: &str, value: &str) -> anyhow::Result<()> {
-    let mut config = frbw::config::Config::load()
-        .unwrap_or_else(|_| frbw::config::Config::new());
+    let mut config = config_for_edit()?;
     match key {
         "email" => config.email = Some(value.to_string()),
         "sso_id" => config.sso_id = Some(value.to_string()),
@@ -1275,6 +1287,10 @@ pub fn config_set(key: &str, value: &str) -> anyhow::Result<()> {
             config.sync_interval = interval;
         }
         "pinentry" => config.pinentry = value.to_string(),
+        "ssh_agent" => {
+            config.ssh_agent =
+                serde_json::from_str(value).context("invalid SSH policy")?;
+        }
         _ => return Err(anyhow::anyhow!("invalid config key: {key}")),
     }
     config.save()?;
@@ -1290,8 +1306,7 @@ pub fn config_set(key: &str, value: &str) -> anyhow::Result<()> {
 }
 
 pub fn config_unset(key: &str) -> anyhow::Result<()> {
-    let mut config = frbw::config::Config::load()
-        .unwrap_or_else(|_| frbw::config::Config::new());
+    let mut config = config_for_edit()?;
     match key {
         "email" => config.email = None,
         "sso_id" => config.sso_id = None,
@@ -1304,6 +1319,7 @@ pub fn config_unset(key: &str) -> anyhow::Result<()> {
             config.lock_timeout = frbw::config::default_lock_timeout();
         }
         "pinentry" => config.pinentry = frbw::config::default_pinentry(),
+        "ssh_agent" => config.ssh_agent = frbw::config::SshPolicy::default(),
         _ => return Err(anyhow::anyhow!("invalid config key: {key}")),
     }
     config.save()?;
