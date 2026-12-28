@@ -2707,7 +2707,7 @@ pub fn load_db() -> anyhow::Result<frbw::db::Db> {
     )
 }
 
-fn save_db(db: &frbw::db::Db) -> anyhow::Result<()> {
+pub fn save_db(db: &frbw::db::Db) -> anyhow::Result<()> {
     let config = frbw::config::Config::load()?;
     config.email.as_ref().map_or_else(
         || Err(anyhow::anyhow!("failed to find email address in config")),
@@ -2860,10 +2860,9 @@ pub fn generate_totp(secret: &str) -> anyhow::Result<String> {
 }
 
 fn display_field(name: &str, field: Option<&str>, clipboard: bool) -> bool {
-    field.map_or_else(
-        || false,
-        |field| val_display_or_store(clipboard, &format!("{name}: {field}")),
-    )
+    field.is_some_and(|field| {
+        val_display_or_store(clipboard, &format!("{name}: {field}"))
+    })
 }
 
 #[cfg(test)]
