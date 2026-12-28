@@ -150,14 +150,15 @@ fn write(title: &str, value: &str) -> anyhow::Result<()> {
     let refresh = db.refresh_token.as_deref().context("not logged in")?;
     let user = db.user_id.as_deref().context("no account")?;
     let (tokens, result) = if let Some((i, j)) = find(&db, title)? {
-        let entry = &mut db.entries[i];
+        // Edit a copy: a token refresh saves the db even if the edit fails.
+        let mut entry = db.entries[i].clone();
         ensure!(
             entry.sealed.is_none() && entry.revision_date.is_some(),
             "unsupported note format"
         );
         entry.fields[j].value =
             Some(actions::encrypt(value, entry.key.as_deref(), None)?);
-        frbw::actions::edit(access, refresh, user, entry)?
+        frbw::actions::edit(access, refresh, user, &entry)?
     } else {
         ensure!(
             !db.entries
