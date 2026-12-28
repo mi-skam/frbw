@@ -17,6 +17,8 @@ jobs:
       - run: cargo build --locked
       - run: sudo apt-get update && sudo apt-get install -y python3-cryptography python3-cbor2 openssh-client
       - run: /usr/bin/python3 tools/vaultwarden-test.py
+      - run: cargo install --locked secretspec@0.21.1
+      - run: FRBW_TEST_SECRETSPEC=1 /usr/bin/python3 tools/vaultwarden-test.py
   build:
     runs-on: ubuntu-latest
     steps:
