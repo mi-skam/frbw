@@ -12,11 +12,10 @@ Install `pinentry` and use stable Rust (1.89 or newer for this checkout).
 To build both executables from the last published release:
 
 ```sh
-cargo install --locked --git https://github.com/mi-skam/frbw --tag v1.16.0
+cargo install --locked --git https://github.com/mi-skam/frbw --tag v1.17.0
 ```
 
-Or run `cargo install --locked --path .` in a checkout. For prebuilt binaries
-see [releases](https://github.com/mi-skam/frbw/releases). Keep `frbw` and
+Or run `cargo install --locked --path .` in a checkout. Keep `frbw` and
 `frbw-agent` together on `PATH`. Packages for `rbw` do not install this fork.
 
 ### Nix
@@ -29,7 +28,7 @@ support, SSH signing, and the terminal browser) and provides a terminal pinentry
 To use frbw from another flake, add this input:
 
 ```nix
-inputs.frbw.url = "github:mi-skam/frbw";
+inputs.frbw.url = "github:mi-skam/frbw/v1.17.0";
 ```
 
 Include `frbw` in your `outputs` arguments, then add
@@ -233,7 +232,7 @@ export SSH_AUTH_SOCK="$XDG_RUNTIME_DIR/frbw/ssh-agent-socket"
 If you're using a profile, the socket will be located at
 `"$XDG_RUNTIME_DIR/frbw-<profile>/ssh-agent-socket"`.
 
-**Upgrade note:** previously an unlocked agent signed without confirmation.
+**Upgrade note for 1.17.0:** previously an unlocked agent signed without confirmation.
 Now the default is `confirm` for every signature, including Git signing.
 Restart the agent after upgrading. The configured pinentry must support
 `CONFIRM`; vault unlock and any item password reprompt are separate.
